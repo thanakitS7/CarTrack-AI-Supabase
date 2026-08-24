@@ -58,6 +58,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +91,7 @@ fun LoginScreen(
     var regPasswordVisible by remember { mutableStateOf(false) }
     val regRole = "DRIVER" // Locked to DRIVER only for public self-registration
     var regOffice by remember { mutableStateOf("ปณ.เมืองขอนแก่น") }
+    var regPostalCode by remember { mutableStateOf("") }
     var regProvinceGroup by remember { mutableStateOf("ขอนแก่น (ขก)") }
 
     var provinceDropdownExpanded by remember { mutableStateOf(false) }
@@ -155,7 +159,7 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "AutoGuard Fleet Tracker",
+                text = "CarTrack REG4",
                 color = Color.White,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
@@ -207,7 +211,7 @@ fun LoginScreen(
             if (activeTab == "LOGIN") {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF182232)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(1.dp, Color(0xFF334155), RoundedCornerShape(16.dp))
@@ -258,15 +262,45 @@ fun LoginScreen(
                                 }
                             },
                             visualTransformation = if (loginPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                val input = loginInput.trim()
+                                if (input.isBlank()) {
+                                    Toast.makeText(context, "กรุณากรอกชื่อผู้ใช้ (Username) หรือ รหัสอ้างอิง (ID)", Toast.LENGTH_SHORT).show()
+                                    return@KeyboardActions
+                                }
+                                val matchedUser = allUsers.find { u ->
+                                    (u.username.isNotBlank() && u.username.equals(input, ignoreCase = true)) ||
+                                    (u.id.equals(input, ignoreCase = true)) ||
+                                    (u.id.replace("USR-", "U").equals(input, ignoreCase = true)) ||
+                                    (u.phone.isNotBlank() && u.phone == input) ||
+                                    (u.name.contains(input, ignoreCase = true))
+                                }
+                                if (matchedUser != null) {
+                                    val isPassValid = matchedUser.password.isBlank() ||
+                                            matchedUser.password == loginPassword.trim() ||
+                                            (matchedUser.password == "1234" && (loginPassword.trim() == "1234" || loginPassword.trim() == "123456")) ||
+                                            (matchedUser.password == "123456" && (loginPassword.trim() == "1234" || loginPassword.trim() == "123456"))
+                                    
+                                    if (!isPassValid) {
+                                        Toast.makeText(context, "❌ รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบรหัสผ่านอีกครั้ง", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        viewModel.loginUser(matchedUser)
+                                        onLoginSuccess(matchedUser)
+                                        Toast.makeText(context, "เข้าสู่ระบบสำเร็จ! ยินดีต้อนรับ ${matchedUser.name}", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    Toast.makeText(context, "❌ ไม่พบผู้ใช้งาน '$input' กรุณาตรวจสอบ Username หรือรหัสผู้ใช้", Toast.LENGTH_LONG).show()
+                                }
+                            }),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
-                                focusedBorderColor = Color(0xFF6750A4),
+                                focusedBorderColor = Color(0xFF0EA5E9),
                                 unfocusedBorderColor = Color(0xFF475569)
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
-
                         Text(
                             text = "💡 ตัวอย่างบัญชี: thanakit, arm.th, U001, U002, admin (รหัสผ่าน: 123456)",
                             color = Color(0xFF38BDF8),
@@ -309,11 +343,11 @@ fun LoginScreen(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4))
+                                .height(56.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9))
                         ) {
-                            Text("เข้าสู่ระบบ (Login)", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("เข้าสู่ระบบ (Login)", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -323,7 +357,7 @@ fun LoginScreen(
             if (activeTab == "REGISTER") {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF182232)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(1.dp, Color(0xFF10B981).copy(alpha = 0.5f), RoundedCornerShape(16.dp))
@@ -505,18 +539,35 @@ fun LoginScreen(
                             }
                         }
 
-                        OutlinedTextField(
-                            value = regOffice,
-                            onValueChange = { regOffice = it },
-                            label = { Text("🏢 ที่ทำการไปรษณีย์") },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = Color(0xFF10B981),
-                                unfocusedBorderColor = Color(0xFF475569)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = regOffice,
+                                onValueChange = { regOffice = it },
+                                label = { Text("🏢 ที่ทำการไปรษณีย์") },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = Color(0xFF10B981),
+                                    unfocusedBorderColor = Color(0xFF475569)
+                                ),
+                                modifier = Modifier.weight(2f)
+                            )
+                            OutlinedTextField(
+                                value = regPostalCode,
+                                onValueChange = { regPostalCode = it },
+                                label = { Text("รหัสไปรษณีย์") },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = Color(0xFF10B981),
+                                    unfocusedBorderColor = Color(0xFF475569)
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
                         Button(
                             onClick = {
@@ -536,6 +587,14 @@ fun LoginScreen(
                                     Toast.makeText(context, "กรุณากำหนดรหัสผ่าน", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
+                                if (regOffice.isBlank()) {
+                                    Toast.makeText(context, "กรุณากรอกชื่อที่ทำการไปรษณีย์", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                if (regPostalCode.isBlank()) {
+                                    Toast.makeText(context, "กรุณากรอกรหัสไปรษณีย์", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
 
                                 val fullName = "${regFirstName.trim()} ${regLastName.trim()}".trim()
                                 val newUserId = "USR-${System.currentTimeMillis() % 10000}"
@@ -547,6 +606,7 @@ fun LoginScreen(
                                     phone = regPhone.trim(),
                                     password = regPassword.trim(),
                                     officeName = regOffice.trim(),
+                                    postalCode = regPostalCode.trim(),
                                     provinceGroup = regProvinceGroup,
                                     status = "ACTIVE"
                                 )
@@ -560,6 +620,7 @@ fun LoginScreen(
                                     phone = newUser.phone,
                                     password = newUser.password,
                                     officeName = newUser.officeName,
+                                    postalCode = newUser.postalCode,
                                     provinceGroup = newUser.provinceGroup
                                 )
                                 onLoginSuccess(newUser)

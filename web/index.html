@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CarTrack AI - Live Fleet & History Dashboard</title>
+    <title>CarTrack REG4 - Live Fleet & History Dashboard</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚗</text></svg>">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -54,7 +54,7 @@
                 <i class="fa-solid fa-truck-fast"></i>
             </div>
             <div>
-                <h1 class="font-bold text-lg leading-none text-white tracking-wide">CarTrack AI <span class="text-xs font-normal text-sky-400 bg-sky-950/80 px-2 py-0.5 rounded-full border border-sky-500/30">Fleet Web</span></h1>
+                <h1 class="font-bold text-lg leading-none text-white tracking-wide">CarTrack REG4 <span class="text-xs font-normal text-sky-400 bg-sky-950/80 px-2 py-0.5 rounded-full border border-sky-500/30">Fleet Web</span></h1>
                 <p class="text-xs text-slate-400">ระบบติดตามยานพาหนะและประวัติเส้นทางเรียลไทม์</p>
             </div>
         </div>
@@ -493,58 +493,57 @@
     </div>
 
     <!-- Login Modal -->
-    <div id="loginModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] flex items-center justify-center p-3 sm:p-4">
-        <div class="bg-slate-800 border border-slate-700 w-full max-w-lg rounded-2xl flex flex-col shadow-2xl overflow-hidden">
-            <!-- Modal Header -->
-            <div class="bg-slate-900 border-b border-slate-700 p-4 flex items-center justify-between">
-                <div class="flex items-center space-x-3">
-                    <div class="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center font-bold text-xl">
-                        <i class="fa-solid fa-right-to-bracket"></i>
+    <div id="loginModal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[70] flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700/50 w-full max-w-sm rounded-3xl flex flex-col shadow-[0_0_50px_-12px_rgba(2,132,199,0.3)] overflow-hidden relative">
+            <!-- Background Glow -->
+            <div class="absolute top-0 inset-x-0 h-32 bg-gradient-to-b from-sky-600/20 to-transparent pointer-events-none"></div>
+            
+            <button onclick="closeLoginModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white bg-slate-800/50 hover:bg-slate-700 rounded-full w-8 h-8 flex items-center justify-center transition z-10">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+            <!-- Header -->
+            <div class="px-8 pt-10 pb-6 text-center relative z-10">
+                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center font-bold text-3xl mx-auto mb-4 shadow-lg shadow-sky-500/30">
+                    <i class="fa-solid fa-truck-fast"></i>
+                </div>
+                <h3 class="font-bold text-white text-xl mb-1 tracking-wide">CarTrack REG4</h3>
+                <p class="text-xs text-slate-400 font-medium">เข้าสู่ระบบเพื่อจัดการข้อมูลยานพาหนะ</p>
+            </div>
+
+            <!-- Form -->
+            <form onsubmit="handleFormLogin(event)" class="px-8 pb-10 space-y-5 relative z-10">
+                <div class="space-y-4">
+                    <div>
+                        <label class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5 block">Username</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                <i class="fa-solid fa-user text-slate-500 text-sm"></i>
+                            </div>
+                            <input type="text" id="loginUsernameInput" placeholder="รหัสพื้นที่ / ชื่อผู้ใช้" required class="w-full bg-slate-950/50 border border-slate-700/80 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition font-medium">
+                        </div>
                     </div>
                     <div>
-                        <h3 class="font-bold text-slate-100 text-base">เข้าสู่ระบบ Fleet Management</h3>
-                        <p class="text-xs text-slate-400">ระบุชื่อผู้ใช้ / รหัสไปรษณีย์ หรือสิทธิ์การใช้งานเพื่อเริ่มจัดการรถ</p>
+                        <label class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5 block">Password</label>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                                <i class="fa-solid fa-lock text-slate-500 text-sm"></i>
+                            </div>
+                            <input type="password" id="loginPasswordInput" onkeydown="if(event.key === 'Enter'){ event.preventDefault(); handleFormLogin(event); }" placeholder="รหัสผ่าน" required class="w-full bg-slate-950/50 border border-slate-700/80 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition font-mono">
+                        </div>
                     </div>
                 </div>
-                <button onclick="closeLoginModal()" class="text-slate-400 hover:text-white text-xl p-1"><i class="fa-solid fa-xmark"></i></button>
-            </div>
+                
+                <div id="loginErrorMsg" class="hidden text-xs bg-rose-500/10 border border-rose-500/20 text-rose-400 px-4 py-3 rounded-xl font-medium flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                    <span id="loginErrorText">รหัสผ่านไม่ถูกต้อง!</span>
+                </div>
 
-            <!-- Modal Content Body -->
-            <div class="p-5 space-y-4">
-                <!-- Username & Password Login Form -->
-                <form onsubmit="handleFormLogin(event)" class="bg-slate-900/90 border border-slate-700 p-4 rounded-xl space-y-3 shadow-xl">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                        <label class="text-xs font-bold text-sky-400 flex items-center space-x-1.5">
-                            <i class="fa-solid fa-shield-halved"></i>
-                            <span>เข้าสู่ระบบสำหรับผู้ดูแลระบบและผู้จัดการกลุ่มจังหวัด</span>
-                        </label>
-                    </div>
-                    <div>
-                        <label class="text-[11px] text-slate-300 mb-1 block font-medium">ชื่อผู้ใช้งาน (Username / รหัสพื้นที่):</label>
-                        <input type="text" id="loginUsernameInput" placeholder="กรอก Username หรือ รหัสพื้นที่ (เช่น admin, 40000, 41000)" required class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500 font-mono">
-                    </div>
-                    <div>
-                        <label class="text-[11px] text-slate-300 mb-1 block font-medium">รหัสผ่าน (Password):</label>
-                        <input type="password" id="loginPasswordInput" placeholder="กรอกรหัสผ่านสำหรับยืนยันสิทธิ์" required class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500 font-mono">
-                    </div>
-                    
-                    <div id="loginErrorMsg" class="hidden text-xs bg-rose-950/80 border border-rose-600/50 text-rose-300 px-3 py-2 rounded-lg font-medium flex items-center space-x-1.5">
-                        <i class="fa-solid fa-triangle-exclamation"></i>
-                        <span id="loginErrorText">รหัสผ่านไม่ถูกต้อง!</span>
-                    </div>
-
-                    <button type="submit" class="w-full bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white py-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center space-x-2 shadow-lg shadow-sky-600/20">
-                        <i class="fa-solid fa-key"></i>
-                        <span>ยืนยันเข้าสู่ระบบ</span>
-                    </button>
-                    
-                    <div class="text-center pt-2 border-t border-slate-800/80">
-                        <p class="text-[11px] text-slate-400 leading-relaxed">
-                            💡 <span class="text-slate-300">สำหรับผู้ใช้งานทั่วไป (General User):</span> สามารถเข้าชมแผนที่ ข้อมูลรถ และรายงานได้ทันทีโดยไม่ต้องเข้าสู่ระบบ
-                        </p>
-                    </div>
-                </form>
-            </div>
+                <button type="submit" class="w-full bg-gradient-to-r from-sky-600 to-sky-500 hover:from-sky-500 hover:to-sky-400 active:scale-[0.98] text-white py-3.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center space-x-2 shadow-lg shadow-sky-600/25">
+                    <span>SIGN IN</span>
+                    <i class="fa-solid fa-arrow-right-to-bracket text-xs"></i>
+                </button>
+            </form>
         </div>
     </div>
 

@@ -13,6 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -130,7 +136,8 @@ fun PlaybackScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF0F172A))
-            .padding(16.dp)
+            .statusBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         // Top Header
         Row(
@@ -156,15 +163,19 @@ fun PlaybackScreen(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = "📅 ประวัติเส้นทางที่วิ่งของวันปัจจุบัน",
+                        text = "ประวัติเส้นทาง (วันนี้)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "ประจำวันที่ $todayStr • รถคันติดตาม: ${vehicle?.name ?: "คันหลัก"}",
+                        text = "ประจำวันที่ $todayStr",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         color = Color(0xFF94A3B8),
-                        fontSize = 11.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -184,26 +195,33 @@ fun PlaybackScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    ) {
+                        Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${vehicle?.name ?: "ยานพาหนะ"} (${vehicle?.licensePlate ?: "ทะเบียน -"})",
+                            text = "${vehicle?.name ?: "ยานพาหนะ"} (${vehicle?.licensePlate ?: "-"})",
                             color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF10B981).copy(alpha = 0.2f)
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF10B981).copy(alpha = 0.2f),
+                        modifier = Modifier.wrapContentWidth()
                     ) {
                         Text(
-                            text = "เวลาวิ่ง: $startTimeStr - $endTimeStr น.",
+                            text = "$startTimeStr - $endTimeStr น.",
                             color = Color(0xFF10B981),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            maxLines = 1
                         )
                     }
                 }
@@ -213,20 +231,19 @@ fun PlaybackScreen(
                 // 4 Grid Stats Cards
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                 ) {
                     // Distance Today
                     Card(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        modifier = Modifier.weight(1f)
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(text = "ระยะทางวันนี้", color = Color(0xFF94A3B8), fontSize = 10.sp)
                             Text(
                                 text = "${String.format(Locale.US, "%.1f", tripDistanceKm)} กม.",
                                 color = Color(0xFF38BDF8),
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -234,16 +251,15 @@ fun PlaybackScreen(
 
                     // Max Speed
                     Card(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        modifier = Modifier.weight(1f)
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(text = "ความเร็วสูงสุด", color = Color(0xFF94A3B8), fontSize = 10.sp)
                             Text(
-                                text = "$maxSpeedToday กม./ชม.",
+                                text = "${maxSpeedToday} กม./ชม.",
                                 color = Color(0xFFF59E0B),
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -251,16 +267,15 @@ fun PlaybackScreen(
 
                     // Total Points
                     Card(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        modifier = Modifier.weight(1f)
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(text = "บันทึกพิกัด", color = Color(0xFF94A3B8), fontSize = 10.sp)
                             Text(
                                 text = "${historyPoints.size} จุด",
                                 color = Color(0xFFA855F7),
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -268,16 +283,15 @@ fun PlaybackScreen(
 
                     // Deviations
                     Card(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-                        modifier = Modifier.weight(1f)
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(text = "ออกนอกเส้นทาง", color = Color(0xFF94A3B8), fontSize = 10.sp)
                             Text(
-                                text = "$totalDeviations จุด",
+                                text = "${totalDeviations} จุด",
                                 color = if (totalDeviations > 0) CrimsonAlert else EmeraldSafe,
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -285,7 +299,6 @@ fun PlaybackScreen(
                 }
             }
         }
-
         Spacer(modifier = Modifier.height(14.dp))
 
         // View Mode Tab Switcher

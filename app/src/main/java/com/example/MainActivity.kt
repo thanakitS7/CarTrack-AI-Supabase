@@ -1,4 +1,5 @@
 package com.example
+import androidx.compose.runtime.remember
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,6 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +44,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,6 +93,8 @@ fun AutoGuardApp() {
     val activeVehicle by viewModel.activeVehicle.collectAsState()
     var selectedScreen by rememberSaveable { mutableStateOf("LIVE_MAP") }
     var isVehicleSelected by rememberSaveable { mutableStateOf(false) }
+    val isTripActive by viewModel.isTripActive.collectAsState()
+    var showTripWarningDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(isVehicleSelectedPersisted) {
         if (isVehicleSelectedPersisted && currentUser != null) {
@@ -133,7 +142,8 @@ fun AutoGuardApp() {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp).padding(top = 12.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -144,7 +154,7 @@ fun AutoGuardApp() {
                             Surface(
                                 shape = CircleShape,
                                 color = roleColor.copy(alpha = 0.2f),
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -155,7 +165,7 @@ fun AutoGuardApp() {
                                         },
                                         contentDescription = null,
                                         tint = roleColor,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -167,7 +177,7 @@ fun AutoGuardApp() {
                                     Text(
                                         text = user.name,
                                         color = Color.White,
-                                        fontSize = 12.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -189,7 +199,7 @@ fun AutoGuardApp() {
                                 Text(
                                     text = "🏢 ${user.officeName}",
                                     color = Color(0xFF94A3B8),
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -202,41 +212,50 @@ fun AutoGuardApp() {
                         ) {
                             OutlinedButton(
                                 onClick = { 
-                                    isVehicleSelected = false 
-                                    viewModel.setVehicleSelectedState(false)
+                                    if (isTripActive) {
+                                        showTripWarningDialog = true
+                                    } else {
+                                        isVehicleSelected = false 
+                                        viewModel.setVehicleSelectedState(false)
+                                    }
                                 },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     contentColor = Color(0xFF38BDF8)
                                 ),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier.height(28.dp)
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DirectionsCar,
                                     contentDescription = null,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Text("สลับรถ", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("สลับรถ", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
-
                             OutlinedButton(
-                                onClick = { viewModel.logout() },
-                                shape = RoundedCornerShape(8.dp),
+                                onClick = { 
+                                    if (isTripActive) {
+                                        showTripWarningDialog = true
+                                    } else {
+                                        viewModel.logout() 
+                                    }
+                                },
+                                shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     contentColor = Color(0xFFF87171)
                                 ),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier.height(28.dp)
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ExitToApp,
                                     contentDescription = null,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Text("ออก", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("ออก", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -314,6 +333,22 @@ fun AutoGuardApp() {
                     "USERS" -> AdminUserManagementScreen(viewModel = viewModel)
                 }
             }
+        }
+
+        if (showTripWarningDialog) {
+            AlertDialog(
+                onDismissRequest = { showTripWarningDialog = false },
+                title = { Text("แจ้งเตือน", fontWeight = FontWeight.Bold) },
+                text = { Text("รถกำลังวิ่งอยู่! กรุณากดปุ่ม 'ถึงที่หมาย' ในหน้าแผนที่สดเพื่อจบเส้นทางก่อนทำการออกหรือสลับรถ เพื่อให้ข้อมูลบันทึกได้อย่างสมบูรณ์") },
+                confirmButton = {
+                    TextButton(onClick = { showTripWarningDialog = false }) {
+                        Text("ตกลง", fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                    }
+                },
+                containerColor = Color(0xFF1E293B),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFE2E8F0)
+            )
         }
     }
 }
