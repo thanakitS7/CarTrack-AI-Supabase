@@ -509,9 +509,9 @@ class TrackingViewModel(application: Application) : AndroidViewModel(application
                     if (speedKmh > 3) "MOVING (ขับขี่พักทริป)" else "IDLE (จอดพัก)"
                 }
 
-                // Sync whenever trip is active, or if moving (>3 km/h), or every 10 seconds while app is active
-                val shouldSync = _isTripActive.value || speedKmh > 3 || (now - lastSyncTimeMs > 10000L)
-                if (shouldSync && (now - lastSyncTimeMs > 3000L)) {
+                // Sync whenever trip is active, or if moving (>3 km/h), or every 30 seconds while app is active
+                val shouldSync = _isTripActive.value || speedKmh > 3 || (now - lastSyncTimeMs > 30000L)
+                if (shouldSync && (now - lastSyncTimeMs > 8000L)) {
                     lastSyncTimeMs = now
                     
                     val loggedInUser = _currentUser.value
@@ -672,7 +672,7 @@ class TrackingViewModel(application: Application) : AndroidViewModel(application
         activeTripSyncJob?.cancel()
         activeTripSyncJob = viewModelScope.launch {
             while (_isTripActive.value) {
-                kotlinx.coroutines.delay(4000L) // Auto sync every 4 seconds
+                kotlinx.coroutines.delay(8000L) // Auto sync every 8 seconds
                 if (!_isTripActive.value) break
                 if (_isTripPaused.value) continue
 

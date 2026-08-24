@@ -42,7 +42,9 @@
             70% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
             100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
         }
-        .leaflet-marker-icon { transition: transform 1.5s ease-out !important; }
+        .leaflet-marker-icon.vehicle-moving { transition: transform 2s linear !important; }
+        .leaflet-marker-icon.playback-marker { transition: transform 0.8s linear !important; }
+        .leaflet-marker-icon { transition: transform 1s ease-out; }
     </style>
 </head>
 <body class="bg-slate-900 text-slate-100 flex flex-col h-screen overflow-hidden">
@@ -1650,27 +1652,34 @@
 
                 const customIcon = L.divIcon({
                     html: iconHtml,
-                    className: '',
+                    className: `${st === "MOVING" ? "vehicle-moving" : ""}`,
                     iconSize: [36, 36],
                     iconAnchor: [18, 18]
                 });
 
                 const placeName = vehicleLocationNames[v.vehicle_id] || `${v.latitude.toFixed(4)}, ${v.longitude.toFixed(4)}`;
 
+                const popupHtml = `
+                    <div class="text-slate-900 font-sans p-1">
+                        <strong class="text-sm text-sky-600 font-bold">${v.vehicle_name || v.vehicle_id}</strong><br>
+                        <span class="text-xs text-slate-600">ทะเบียน: ${v.license_plate || '-'}</span><br>
+                        <span class="text-xs font-semibold text-emerald-600">ความเร็ว: ${v.speed_kmh || 0} km/h</span><br>
+                        <span class="text-[11px] text-slate-500">คนขับ: ${v.driver_name || '-'}</span><br>
+                        <span class="text-[11px] text-indigo-600">สถานที่: ${placeName}</span>
+                    </div>
+                `;
                 if (vehicleMarkers[v.vehicle_id]) {
-                    vehicleMarkers[v.vehicle_id].setLatLng([v.latitude, v.longitude]);
-                    vehicleMarkers[v.vehicle_id].setIcon(customIcon);
+                    const marker = vehicleMarkers[v.vehicle_id];
+                    marker.setLatLng([v.latitude, v.longitude]);
+                    if (marker.options.icon.options.html !== customIcon.options.html) {
+                        marker.setIcon(customIcon);
+                    }
+                    if (marker.getPopup()) {
+                        marker.setPopupContent(popupHtml);
+                    }
                 } else {
                     const marker = L.marker([v.latitude, v.longitude], { icon: customIcon }).addTo(map);
-                    marker.bindPopup(`
-                        <div class="text-slate-900 font-sans p-1">
-                            <strong class="text-sm text-sky-600 font-bold">${v.vehicle_name || v.vehicle_id}</strong><br>
-                            <span class="text-xs text-slate-600">ทะเบียน: ${v.license_plate || '-'}</span><br>
-                            <span class="text-xs font-semibold text-emerald-600">ความเร็ว: ${v.speed_kmh || 0} km/h</span><br>
-                            <span class="text-[11px] text-slate-500">คนขับ: ${v.driver_name || '-'}</span><br>
-                            <span class="text-[11px] text-indigo-600">สถานที่: ${placeName}</span>
-                        </div>
-                    `);
+                    marker.bindPopup(popupHtml);
                     marker.on('click', () => {
                         selectVehicle(v.vehicle_id);
                     });
@@ -1868,7 +1877,8 @@
                 playbackMarker.setLatLng([point.latitude, point.longitude]);
             } else {
                 const icon = L.divIcon({
-                    html: `<div class="w-8 h-8 rounded-full bg-rose-500 border-2 border-white flex items-center justify-center text-white text-xs font-bold shadow-lg animate-bounce"><i class="fa-solid fa-car"></i></div>`,
+                    className: 'playback-marker',
+                    html: `<div class="w-8 h-8 rounded-full bg-rose-500 border-2 border-white flex items-center justify-center text-white text-xs font-bold shadow-lg"><i class="fa-solid fa-car"></i></div>`,
                     iconSize: [32, 32],
                     iconAnchor: [16, 16]
                 });
