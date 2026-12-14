@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CarTrack REG4 - Live Fleet & History Dashboard</title>
+    <title>CarTrack AI - Live Fleet & History Dashboard</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚗</text></svg>">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -15,13 +15,43 @@
     <!-- Leaflet CSS & JS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Supabase JS v2 (ใช้ทำ Realtime subscription แทนการ poll ซ้ำ ๆ) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Prompt', sans-serif; }
+        :root {
+            --ct-bg: #0b1020;
+            --ct-surface: #10172a;
+            --ct-surface-2: #161f38;
+            --ct-border: #243052;
+            --ct-accent: #22d3c8;      /* teal — อัตลักษณ์ใหม่ของ CarTrack AI */
+            --ct-accent-2: #7c6cf0;    /* violet accent คู่กัน */
+            --ct-moving: #22c55e;
+            --ct-idle: #f59e0b;
+            --ct-parked: #38bdf8;
+            --ct-offline: #64748b;
+            --ct-danger: #f43f5e;
+        }
+        body { font-family: 'Prompt', sans-serif; background: radial-gradient(1200px 600px at 10% -10%, #10213a 0%, var(--ct-bg) 55%); }
         #map { height: calc(100vh - 64px); width: 100%; z-index: 1; }
+
+        /* --- แถบสกรอลล์ที่ดีไซน์ใหม่ --- */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--ct-border); border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--ct-accent); }
+
+        /* --- กระจกฝ้า (glass) ใช้กับแผงหลัก --- */
+        .glass-panel {
+            background: linear-gradient(180deg, rgba(22,31,56,0.92), rgba(16,23,42,0.92));
+            border: 1px solid var(--ct-border);
+            backdrop-filter: blur(10px);
+        }
+
+        /* --- หมุด GPS บนแผนที่ (ดีไซน์ใหม่: วงแหวน + ไล่สี) --- */
         .vehicle-marker {
             display: flex;
             align-items: center;
@@ -29,40 +59,59 @@
             border-radius: 50%;
             color: white;
             font-weight: bold;
-            box-shadow: 0 0 12px rgba(0,0,0,0.5);
-            transition: all 0.3s ease;
+            box-shadow: 0 2px 14px rgba(0,0,0,0.55), 0 0 0 3px rgba(255,255,255,0.08) inset;
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
         }
-        .vehicle-moving { background-color: #10B981; border: 3px solid #34D399; }
-        .vehicle-idle { background-color: #F59E0B; border: 3px solid #FBBF24; }
-        .vehicle-parked { background-color: #0284C7; border: 3px solid #38BDF8; }
-        .vehicle-offline { background-color: #6B7280; border: 3px solid #9CA3AF; }
-        .pulse-moving { animation: pulse-green 2s infinite; }
+        .vehicle-moving  { background: linear-gradient(145deg, #34d399, #059669); border: 2px solid rgba(255,255,255,0.35); }
+        .vehicle-idle    { background: linear-gradient(145deg, #fbbf24, #d97706); border: 2px solid rgba(255,255,255,0.35); }
+        .vehicle-parked  { background: linear-gradient(145deg, #38bdf8, #0369a1); border: 2px solid rgba(255,255,255,0.35); }
+        .vehicle-offline { background: linear-gradient(145deg, #94a3b8, #475569); border: 2px solid rgba(255,255,255,0.25); }
+        .pulse-moving { animation: pulse-green 1.8s infinite; }
         @keyframes pulse-green {
-            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-            70% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+            0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); }
+            70% { box-shadow: 0 0 0 14px rgba(34, 197, 94, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
         }
-        .leaflet-marker-icon { transition: transform 1.5s ease-out !important; }
+        /* อัปเดตตำแหน่งแบบเรียลไทม์จาก Supabase -> เลื่อนนุ่ม ๆ ไม่กระตุก แต่เร็วกว่าของเดิมมาก */
+        .leaflet-marker-icon { transition: transform 0.8s linear !important; }
+
+        /* --- ป้ายสถานะ "เชื่อมต่อเรียลไทม์" บน header --- */
+        .live-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--ct-moving); box-shadow: 0 0 0 0 rgba(34,197,94,0.7); animation: live-ping 1.6s infinite; }
+        @keyframes live-ping { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,0.55);} 70% { box-shadow: 0 0 0 7px rgba(34,197,94,0);} 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0);} }
+        .live-dot.offline { background: var(--ct-danger); animation: none; }
+
+        /* --- AI Chat floating widget --- */
+        #aiChatFab {
+            background: linear-gradient(135deg, var(--ct-accent), var(--ct-accent-2));
+            box-shadow: 0 8px 24px -6px rgba(34, 211, 200, 0.55);
+        }
+        #aiChatPanel { box-shadow: 0 20px 60px -15px rgba(0,0,0,0.6); }
+        .ai-bubble-user { background: var(--ct-accent); color: #04221f; }
+        .ai-bubble-bot { background: var(--ct-surface-2); border: 1px solid var(--ct-border); color: #e2e8f0; }
+        .ai-typing-dot { animation: ai-bounce 1s infinite; }
+        .ai-typing-dot:nth-child(2) { animation-delay: 0.15s; }
+        .ai-typing-dot:nth-child(3) { animation-delay: 0.3s; }
+        @keyframes ai-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
     </style>
 </head>
-<body class="bg-slate-900 text-slate-100 flex flex-col h-screen overflow-hidden">
+<body class="text-slate-100 flex flex-col h-screen overflow-hidden" style="background: transparent;">
 
     <!-- Top Navigation Bar -->
-    <header class="bg-slate-800 border-b border-slate-700 h-16 px-4 flex items-center justify-between z-10 shrink-0">
+    <header class="glass-panel border-b h-16 px-4 flex items-center justify-between z-10 shrink-0">
         <div class="flex items-center space-x-3">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-sky-500/20">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-xl shrink-0" style="background: linear-gradient(145deg, var(--ct-accent), var(--ct-accent-2)); box-shadow: 0 6px 18px -4px rgba(34,211,200,0.45);">
                 <i class="fa-solid fa-truck-fast"></i>
             </div>
             <div>
-                <h1 class="font-bold text-lg leading-none text-white tracking-wide">CarTrack REG4 <span class="text-xs font-normal text-sky-400 bg-sky-950/80 px-2 py-0.5 rounded-full border border-sky-500/30">Fleet Web</span></h1>
-                <p class="text-xs text-slate-400">ระบบติดตามยานพาหนะและประวัติเส้นทางเรียลไทม์</p>
+                <h1 class="font-bold text-lg leading-none text-white tracking-wide">CarTrack <span style="color: var(--ct-accent);">AI</span> <span class="text-xs font-semibold text-violet-300 bg-violet-500/10 px-2 py-0.5 rounded-full border border-violet-400/30 ml-1"><i class="fa-solid fa-sparkles mr-1"></i>AI Powered</span></h1>
+                <p class="text-xs text-slate-400">ระบบติดตามยานพาหนะเรียลไทม์ พร้อมผู้ช่วย AI</p>
             </div>
         </div>
 
         <div class="flex items-center space-x-2 md:space-x-3">
-            <div id="syncStatus" class="hidden md:flex items-center space-x-2 text-xs bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-700">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-                <span class="text-emerald-400 font-medium">เชื่อมต่อ Supabase สด</span>
+            <div id="syncStatus" class="hidden md:flex items-center space-x-2 text-xs bg-slate-900/70 px-3 py-1.5 rounded-lg border" style="border-color: var(--ct-border);">
+                <span id="syncStatusDot" class="live-dot"></span>
+                <span id="syncStatusText" class="font-medium" style="color: var(--ct-moving);">Realtime เชื่อมต่อแล้ว</span>
                 <span id="lastUpdated" class="text-slate-400 font-mono text-[11px] ml-1">--:--:--</span>
             </div>
 
@@ -70,6 +119,24 @@
             <div id="userHeaderProfile" class="flex items-center space-x-2">
                 <!-- Injected via JavaScript updateAuthUI() -->
             </div>
+
+            <!-- AI Chat Button -->
+            <button onclick="toggleAiChatPanel()" class="text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition" style="background: linear-gradient(135deg, var(--ct-accent), var(--ct-accent-2));">
+                <i class="fa-solid fa-robot"></i>
+                <span class="hidden sm:inline">ถาม AI</span>
+            </button>
+
+            <!-- AI Report Button -->
+            <button onclick="openAiReportModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition shadow-lg shadow-indigo-600/20">
+                <i class="fa-solid fa-chart-line"></i>
+                <span class="hidden sm:inline">สรุป AI</span>
+            </button>
+
+            <!-- Alerts Bell -->
+            <button onclick="toggleAlertsPanel()" class="relative bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition border" style="border-color: var(--ct-border);">
+                <i class="fa-solid fa-bell"></i>
+                <span id="alertsUnreadBadge" class="hidden absolute -top-1.5 -right-1.5 bg-rose-500 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">0</span>
+            </button>
 
             <!-- Daily & Monthly Usage Search & Report Button -->
             <button onclick="openDailyReportModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition shadow-lg shadow-emerald-600/20">
@@ -84,8 +151,8 @@
                 <span id="manageBtnText">จัดการข้อมูล (Admin / Manager)</span>
             </button>
 
-            <!-- Refresh Button -->
-            <button onclick="fetchVehiclesData()" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition">
+            <!-- Refresh Button (สำรอง: ปกติไม่ต้องกดเพราะข้อมูลมาแบบ Realtime อยู่แล้ว) -->
+            <button onclick="fetchVehiclesData()" title="รีเฟรชแบบเต็ม (ปกติไม่จำเป็นเพราะเป็น Realtime)" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded-lg text-xs font-medium flex items-center space-x-1.5 transition">
                 <i class="fa-solid fa-rotate"></i>
                 <span class="hidden md:inline">รีเฟรช</span>
             </button>
@@ -97,6 +164,73 @@
             </button>
         </div>
     </header>
+
+    <!-- ===================== AI Chat Floating Widget ===================== -->
+    <button id="aiChatFab" onclick="toggleAiChatPanel()" class="hidden fixed bottom-5 right-5 z-[65] w-14 h-14 rounded-full flex items-center justify-center text-white text-xl transition hover:scale-105 active:scale-95">
+        <i class="fa-solid fa-robot"></i>
+    </button>
+
+    <div id="aiChatPanel" class="hidden fixed bottom-5 right-5 z-[65] w-[92vw] max-w-sm h-[70vh] max-h-[560px] glass-panel rounded-2xl flex flex-col overflow-hidden border">
+        <div class="px-4 py-3 flex items-center justify-between shrink-0" style="background: linear-gradient(135deg, var(--ct-accent), var(--ct-accent-2));">
+            <div class="flex items-center space-x-2 text-white">
+                <i class="fa-solid fa-robot"></i>
+                <div>
+                    <p class="font-bold text-sm leading-none">ผู้ช่วย AI ของกองรถ</p>
+                    <p class="text-[10px] opacity-80 mt-0.5">ถามข้อมูลรถด้วยภาษาพูดได้เลย</p>
+                </div>
+            </div>
+            <button onclick="toggleAiChatPanel()" class="text-white/90 hover:text-white w-7 h-7 flex items-center justify-center rounded-full hover:bg-white/10">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <div id="aiChatMessages" class="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs">
+            <div class="ai-bubble-bot rounded-xl rounded-tl-sm px-3 py-2 max-w-[85%] leading-relaxed">
+                สวัสดีค่ะ 👋 ลองถามได้เลย เช่น "ตอนนี้มีรถวิ่งอยู่กี่คัน" หรือ "รถทะเบียน กข-1234 อยู่ไหน"
+            </div>
+        </div>
+        <form onsubmit="handleAiChatSubmit(event)" class="p-2.5 border-t flex items-center space-x-2 shrink-0" style="border-color: var(--ct-border);">
+            <input id="aiChatInput" type="text" placeholder="พิมพ์คำถามที่นี่..." autocomplete="off"
+                   class="flex-1 bg-slate-900/70 border rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none" style="border-color: var(--ct-border);">
+            <button type="submit" class="w-9 h-9 rounded-lg flex items-center justify-center text-white shrink-0" style="background: linear-gradient(135deg, var(--ct-accent), var(--ct-accent-2));">
+                <i class="fa-solid fa-paper-plane text-xs"></i>
+            </button>
+        </form>
+    </div>
+
+    <!-- ===================== Alerts Panel ===================== -->
+    <div id="alertsPanel" class="hidden fixed top-16 right-3 z-[65] w-[92vw] max-w-sm max-h-[70vh] glass-panel rounded-2xl flex flex-col overflow-hidden border">
+        <div class="px-4 py-3 flex items-center justify-between shrink-0 border-b" style="border-color: var(--ct-border);">
+            <p class="font-bold text-sm text-white"><i class="fa-solid fa-bell text-amber-400 mr-1.5"></i>แจ้งเตือนทั้งหมด</p>
+            <div class="flex items-center space-x-2">
+                <button onclick="markAllAlertsRead()" class="text-[10px] text-sky-400 hover:text-sky-300 font-medium">อ่านทั้งหมด</button>
+                <button onclick="toggleAlertsPanel()" class="text-slate-400 hover:text-white w-6 h-6 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+        </div>
+        <div id="alertsListEl" class="flex-1 overflow-y-auto p-2.5 space-y-2 text-xs">
+            <div class="text-center text-slate-500 py-8">กำลังโหลด...</div>
+        </div>
+    </div>
+
+    <!-- ===================== AI Report Modal ===================== -->
+    <div id="aiReportModal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-md z-[70] flex items-center justify-center p-4">
+        <div class="glass-panel border w-full max-w-lg max-h-[85vh] rounded-2xl flex flex-col overflow-hidden">
+            <div class="px-5 py-4 flex items-center justify-between shrink-0 border-b" style="border-color: var(--ct-border); background: linear-gradient(135deg, rgba(34,211,200,0.15), rgba(124,108,240,0.15));">
+                <p class="font-bold text-white"><i class="fa-solid fa-chart-line mr-2" style="color: var(--ct-accent);"></i>รายงานสรุปโดย AI</p>
+                <button onclick="closeAiReportModal()" class="text-slate-400 hover:text-white w-7 h-7 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-4 flex items-center space-x-2 border-b shrink-0" style="border-color: var(--ct-border);">
+                <button onclick="generateAiReportNow('DAILY')" class="flex-1 bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium py-2 rounded-lg border" style="border-color: var(--ct-border);">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1" style="color: var(--ct-accent);"></i>สร้างสรุปรายวันตอนนี้
+                </button>
+                <button onclick="generateAiReportNow('WEEKLY')" class="flex-1 bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium py-2 rounded-lg border" style="border-color: var(--ct-border);">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1" style="color: var(--ct-accent-2);"></i>สร้างสรุปรายสัปดาห์ตอนนี้
+                </button>
+            </div>
+            <div id="aiReportListEl" class="flex-1 overflow-y-auto p-4 space-y-3 text-sm">
+                <div class="text-center text-slate-500 py-10">กำลังโหลดรายงาน...</div>
+            </div>
+        </div>
+    </div>
 
     <!-- Main Content Body -->
     <div class="flex flex-col md:flex-row flex-1 overflow-hidden relative">
@@ -504,10 +638,10 @@
 
             <!-- Header -->
             <div class="px-8 pt-10 pb-6 text-center relative z-10">
-                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center font-bold text-3xl mx-auto mb-4 shadow-lg shadow-sky-500/30">
+                <div class="w-16 h-16 rounded-2xl text-white flex items-center justify-center font-bold text-3xl mx-auto mb-4" style="background: linear-gradient(145deg, var(--ct-accent), var(--ct-accent-2)); box-shadow: 0 10px 28px -6px rgba(34,211,200,0.45);">
                     <i class="fa-solid fa-truck-fast"></i>
                 </div>
-                <h3 class="font-bold text-white text-xl mb-1 tracking-wide">CarTrack REG4</h3>
+                <h3 class="font-bold text-white text-xl mb-1 tracking-wide">CarTrack <span style="color: var(--ct-accent);">AI</span></h3>
                 <p class="text-xs text-slate-400 font-medium">เข้าสู่ระบบเพื่อจัดการข้อมูลยานพาหนะ</p>
             </div>
 
@@ -539,7 +673,7 @@
                     <span id="loginErrorText">รหัสผ่านไม่ถูกต้อง!</span>
                 </div>
 
-                <button type="submit" class="w-full bg-gradient-to-r from-sky-600 to-sky-500 hover:from-sky-500 hover:to-sky-400 active:scale-[0.98] text-white py-3.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center space-x-2 shadow-lg shadow-sky-600/25">
+                <button type="submit" class="w-full active:scale-[0.98] text-white py-3.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center space-x-2" style="background: linear-gradient(135deg, var(--ct-accent), var(--ct-accent-2)); box-shadow: 0 10px 28px -8px rgba(34,211,200,0.5);">
                     <span>SIGN IN</span>
                     <i class="fa-solid fa-arrow-right-to-bracket text-xs"></i>
                 </button>
@@ -720,6 +854,18 @@
         let supabaseUrl = localStorage.getItem("sp_url") || DEFAULT_SUPABASE_URL;
         let supabaseKey = localStorage.getItem("sp_key") || DEFAULT_ANON_KEY;
 
+        // --- Supabase client สำหรับ Realtime (แทนการ setInterval ยิง fetch ซ้ำทุก ๆ กี่วินาที) ---
+        // ใช้ global `supabase` ที่มาจาก supabase-js UMD bundle ที่โหลดไว้ใน <head>
+        const sbClient = window.supabase.createClient(supabaseUrl, supabaseKey, {
+            realtime: { params: { eventsPerSecond: 10 } }
+        });
+
+        // Normalize ทะเบียนรถให้เทียบกันได้ (ตัดช่องว่าง/ขีด แปลงเป็นตัวพิมพ์เล็ก) — ใช้ร่วมกันหลายจุด
+        function cleanPlateKey(str) {
+            if (!str) return '';
+            return String(str).replace(/[\s\-_]/g, '').trim().toLowerCase();
+        }
+
         // Map Tile Layers Configuration
         const streetTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -791,6 +937,9 @@
         let vehicleDistancesKm = {};
         let vehicleLocationNames = {};
         let placeNameCache = {};
+        let routesByVehicleKey = {};   // เส้นทาง/ปลายทางของแต่ละคัน (sync มาจากแอพมือถือ) ใช้คำนวณ ETA
+        let alertsCache = [];          // แจ้งเตือนทั้งหมด (รวม AI anomaly) สำหรับแผง Alerts
+        let aiReportsCache = [];       // รายงานสรุปที่ AI เขียนไว้
         let selectedVehicleId = null;
         let isAutoFollowEnabled = false;
         let isGroupedByProvince = false;
@@ -1146,6 +1295,63 @@
             return R * c;
         }
 
+        // --- ETA: ประมาณเวลาที่น่าจะถึงปลายทาง ---
+        // ใช้ข้อมูลเส้นทาง (routes_geofences) ที่แอพมือถือ sync ขึ้นมา + ตำแหน่ง/ความเร็วปัจจุบัน
+        // หมายเหตุ: เป็นระยะทาง "เส้นตรง" ไปจุดหมาย ไม่ได้วิ่งตามถนนจริง (ไม่มี routing API ให้ใช้)
+        // จึงเป็นค่าประมาณคร่าว ๆ ไม่ใช่ตัวเลขแม่นยำระดับนำทาง
+        function getEtaInfoForVehicle(v) {
+            if (!v || !v.latitude || !v.longitude) return null;
+            const vid = String(v.vehicle_id || '');
+            const routes = routesByVehicleKey[vid] || routesByVehicleKey[cleanPlateKey(v.license_plate)] || [];
+            const route = routes.find(r => r.is_active && r.type !== 'CIRCLE_ZONE' && r.waypoints_json);
+            if (!route) return null;
+
+            let waypoints = [];
+            try { waypoints = JSON.parse(route.waypoints_json); } catch (e) { waypoints = []; }
+            let destLat, destLng, destName;
+            if (Array.isArray(waypoints) && waypoints.length > 0) {
+                const last = waypoints[waypoints.length - 1];
+                destLat = Array.isArray(last) ? last[0] : last.lat;
+                destLng = Array.isArray(last) ? last[1] : last.lng;
+            }
+            if (destLat === undefined || destLng === undefined) return null;
+            destName = route.end_location_name || 'ปลายทาง';
+
+            const remainingKm = getDistanceFromLatLonInKm(v.latitude, v.longitude, destLat, destLng);
+            if (remainingKm < 0.15) {
+                return { text: `ใกล้ถึง "${destName}" แล้ว`, remainingKm: 0 };
+            }
+
+            // ใช้ความเร็วปัจจุบัน ถ้าจอด/ช้าเกินไปให้ใช้ค่าเฉลี่ยสมมติ 40 กม./ชม. แทน เพื่อไม่ให้ ETA กลายเป็นอนันต์
+            const speedForEta = (v.speed_kmh && v.speed_kmh > 8) ? v.speed_kmh : 40;
+            const etaMinutes = Math.round((remainingKm / speedForEta) * 60);
+            return {
+                text: `ประมาณ ${etaMinutes} นาที ถึง "${destName}" (เหลือ ~${remainingKm.toFixed(1)} กม.)`,
+                remainingKm,
+            };
+        }
+
+        // ดึงเส้นทาง/ปลายทางของรถทุกคันจาก Supabase (ใช้คำนวณ ETA) — เรียกตอนโหลดหน้าเว็บ + รีเฟรชเป็นระยะ
+        async function fetchRoutesForEta() {
+            try {
+                const cleanedUrl = supabaseUrl.trim().replace(/\/$/, "");
+                const headers = { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}` };
+                const res = await fetch(`${cleanedUrl}/rest/v1/routes_geofences?select=*&is_active=eq.true`, { headers, cache: 'no-store' });
+                if (!res.ok) return; // ตารางอาจยังไม่ถูกสร้าง (ยังไม่ได้รัน migration) — ข้ามไปเงียบ ๆ ไม่ต้องพัง UI
+                const rows = await res.json();
+                if (!Array.isArray(rows)) return;
+                const grouped = {};
+                for (const r of rows) {
+                    const key = String(r.vehicle_id || '');
+                    if (!grouped[key]) grouped[key] = [];
+                    grouped[key].push(r);
+                }
+                routesByVehicleKey = grouped;
+            } catch (e) {
+                // เงียบไว้ — ETA เป็นฟีเจอร์เสริม ไม่ควรทำให้หน้าเว็บพังถ้าดึงไม่ได้
+            }
+        }
+
         function calculateTodayDistanceKm(points) {
             if (!points || points.length < 2) return 0.0;
             let total = 0;
@@ -1473,6 +1679,10 @@
             const isSelected = selectedVehicleId === v.vehicle_id;
             const distanceKm = (vehicleDistancesKm[v.vehicle_id] || 0.0).toFixed(1);
             const placeName = vehicleLocationNames[v.vehicle_id] || `กำลังค้นหาสถานที่ (${(v.latitude || 0).toFixed(3)}, ${(v.longitude || 0).toFixed(3)})`;
+            const etaInfo = getEtaInfoForVehicle(v);
+            const etaRowHtml = etaInfo
+                ? `<div class="col-span-2 pt-0.5" style="color: var(--ct-accent);"><i class="fa-solid fa-clock mr-1"></i>${etaInfo.text}</div>`
+                : '';
 
             return `
                 <div class="p-3 rounded-xl border transition ${isSelected ? 'bg-sky-950/80 border-sky-500' : 'bg-slate-900 border-slate-700/80 hover:border-slate-600'}">
@@ -1494,6 +1704,7 @@
                         <div class="col-span-2 text-sky-400 font-medium pt-0.5 border-t border-slate-700/50">
                             <i class="fa-solid fa-route text-sky-400 mr-1"></i>ระยะทางวันนี้: <strong class="text-white">${distanceKm} กม.</strong>
                         </div>
+                        ${etaRowHtml}
                     </div>
 
                     <div class="flex items-center justify-between mt-2 text-[10px] text-slate-400 pt-1.5 border-t border-slate-800">
@@ -3246,11 +3457,360 @@
             }
         }
 
-        // Initial Load & Auto Poll every 4 seconds
+        // =====================================================================
+        // Realtime: รับข้อมูลตำแหน่งรถ/แจ้งเตือน/รายงานสดจาก Supabase
+        // แทนที่การ setInterval ยิง fetch ซ้ำทุก 15 วิ ด้วย WebSocket push
+        // ที่มาถึงทันทีตอนแอพมือถือ insert แถวใหม่ลง location_history
+        // =====================================================================
+        let realtimeDebounceTimer = null;
+        function scheduleUiRefresh() {
+            // รวมหลาย event ที่มาถี่ ๆ ให้ re-render ทีเดียว กันกระตุก
+            clearTimeout(realtimeDebounceTimer);
+            realtimeDebounceTimer = setTimeout(() => updateUI(vehiclesData), 150);
+        }
+
+        function findVehicleIndexByKey(vehicleId, licensePlate) {
+            const idStr = String(vehicleId || '');
+            const plateKey = cleanPlateKey(licensePlate);
+            return vehiclesData.findIndex(v => {
+                if (idStr && String(v.vehicle_id || '') === idStr) return true;
+                if (plateKey && cleanPlateKey(v.license_plate) === plateKey) return true;
+                return false;
+            });
+        }
+
+        function applyLiveLocationRow(row) {
+            if (!row) return;
+            const idx = findVehicleIndexByKey(row.vehicle_id, row.license_plate);
+            if (idx === -1) return; // รถคันนี้ยังไม่ได้ลงทะเบียนในตาราง vehicles — ข้าม (จะเห็นตอนกด "รีเฟรช" เต็ม)
+
+            const v = vehiclesData[idx];
+            const lat = Number(row.latitude);
+            const lng = Number(row.longitude);
+            if (lat && lng) {
+                v.latitude = lat; v.currentlat = lat;
+                v.longitude = lng; v.currentlng = lng;
+            }
+            if (row.speed_kmh !== undefined && row.speed_kmh !== null) v.speed_kmh = Number(row.speed_kmh);
+            if (row.status) v.status = row.status;
+            if (row.created_at) v.updated_at = row.created_at;
+            if (row.driver_name && row.driver_name !== '-') v.driver_name = row.driver_name;
+
+            // สะสมระยะทางวันนี้แบบประมาณการ (จุดต่อจุด) ให้ตัวเลขขยับสดไปด้วยโดยไม่ต้องรอคำนวณใหม่ทั้งชุด
+            if (v.__lastLiveLat && v.__lastLiveLng) {
+                const d = getDistanceFromLatLonInKm(v.__lastLiveLat, v.__lastLiveLng, lat, lng);
+                if (d > 0 && d < 50) {
+                    vehicleDistancesKm[v.vehicle_id] = (vehicleDistancesKm[v.vehicle_id] || 0) + d;
+                }
+            }
+            v.__lastLiveLat = lat; v.__lastLiveLng = lng;
+
+            scheduleUiRefresh();
+            const lastUpdatedEl = document.getElementById("lastUpdated");
+            if (lastUpdatedEl) lastUpdatedEl.innerText = formatThaiTime(new Date(), true);
+        }
+
+        function setSyncStatus(connected) {
+            const dot = document.getElementById("syncStatusDot");
+            const text = document.getElementById("syncStatusText");
+            if (!dot || !text) return;
+            if (connected) {
+                dot.classList.remove("offline");
+                text.textContent = "Realtime เชื่อมต่อแล้ว";
+                text.style.color = "var(--ct-moving)";
+            } else {
+                dot.classList.add("offline");
+                text.textContent = "หลุดการเชื่อมต่อ กำลังลองใหม่...";
+                text.style.color = "var(--ct-danger)";
+            }
+        }
+
+        function startRealtimeSubscriptions() {
+            // ตำแหน่งรถสด ๆ
+            sbClient.channel('public:location_history')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'location_history' }, (payload) => {
+                    applyLiveLocationRow(payload.new);
+                })
+                .subscribe((status) => {
+                    if (status === 'SUBSCRIBED') setSyncStatus(true);
+                    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setSyncStatus(false);
+                });
+
+            // แจ้งเตือนใหม่ (รวมที่ AI ตรวจจับอัตโนมัติ)
+            sbClient.channel('public:alerts')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'alerts' }, (payload) => {
+                    alertsCache.unshift(payload.new);
+                    renderAlertsPanel();
+                    showToast(`🔔 ${payload.new.title || 'แจ้งเตือนใหม่'}`);
+                })
+                .subscribe();
+
+            // รายงานสรุปใหม่จาก AI
+            sbClient.channel('public:ai_daily_reports')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ai_daily_reports' }, (payload) => {
+                    aiReportsCache.unshift(payload.new);
+                    renderAiReportList();
+                    showToast(`📊 AI สร้างรายงานสรุปใหม่แล้ว`);
+                })
+                .subscribe();
+
+            // เผื่อมีการแก้ไขข้อมูลรถ (เพิ่ม/ลบ/แก้ทะเบียน) จากแผงแอดมิน -> ซิงก์เต็มครั้งเดียว
+            sbClient.channel('public:vehicles')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'vehicles' }, () => {
+                    fetchVehiclesData();
+                })
+                .subscribe();
+        }
+
+        function showToast(message) {
+            const el = document.createElement('div');
+            el.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-[80] text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-2xl';
+            el.style.background = 'linear-gradient(135deg, var(--ct-accent), var(--ct-accent-2))';
+            el.textContent = message;
+            document.body.appendChild(el);
+            setTimeout(() => { el.style.transition = 'opacity 0.4s'; el.style.opacity = '0'; }, 2600);
+            setTimeout(() => el.remove(), 3100);
+        }
+
+        // =====================================================================
+        // Alerts Panel
+        // =====================================================================
+        function toggleAlertsPanel() {
+            const panel = document.getElementById("alertsPanel");
+            const isHidden = panel.classList.contains("hidden");
+            panel.classList.toggle("hidden");
+            if (isHidden) {
+                document.getElementById("aiChatPanel")?.classList.add("hidden");
+                fetchAlerts();
+            }
+        }
+
+        async function fetchAlerts() {
+            try {
+                const cleanedUrl = supabaseUrl.trim().replace(/\/$/, "");
+                const headers = { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}` };
+                const res = await fetch(`${cleanedUrl}/rest/v1/alerts?select=*&order=timestamp.desc&limit=100`, { headers, cache: 'no-store' });
+                if (res.ok) {
+                    alertsCache = await res.json();
+                    renderAlertsPanel();
+                }
+            } catch (e) {
+                console.warn('fetchAlerts error', e);
+            }
+        }
+
+        function renderAlertsPanel() {
+            const listEl = document.getElementById("alertsListEl");
+            const badge = document.getElementById("alertsUnreadBadge");
+            const unreadCount = alertsCache.filter(a => !a.is_read).length;
+
+            if (badge) {
+                if (unreadCount > 0) {
+                    badge.classList.remove("hidden");
+                    badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+                } else {
+                    badge.classList.add("hidden");
+                }
+            }
+
+            if (!listEl) return;
+            if (!alertsCache || alertsCache.length === 0) {
+                listEl.innerHTML = '<div class="text-center text-slate-500 py-8">ยังไม่มีแจ้งเตือน</div>';
+                return;
+            }
+
+            listEl.innerHTML = alertsCache.slice(0, 60).map(a => {
+                const isAi = String(a.type || '').startsWith('AI_');
+                const t = new Date(Number(a.timestamp) || Date.now());
+                return `
+                    <div onclick="markAlertRead('${a.id}')" class="p-2.5 rounded-xl border cursor-pointer transition ${a.is_read ? 'bg-slate-900/40 border-slate-800 opacity-60' : 'bg-slate-900 border-slate-700'}">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[10px] font-bold ${isAi ? 'text-violet-300' : 'text-amber-300'}">${isAi ? '🤖 AI ตรวจพบ' : '⚠️ แจ้งเตือน'}</span>
+                            <span class="text-[9px] text-slate-500 font-mono">${t.toLocaleTimeString('th-TH')}</span>
+                        </div>
+                        <p class="text-[11px] font-semibold text-slate-100">${a.title || ''}</p>
+                        <p class="text-[10px] text-slate-400 mt-0.5">${a.message || ''}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function markAlertRead(alertId) {
+            const a = alertsCache.find(x => x.id === alertId);
+            if (a) a.is_read = true;
+            renderAlertsPanel();
+            try {
+                const cleanedUrl = supabaseUrl.trim().replace(/\/$/, "");
+                await fetch(`${cleanedUrl}/rest/v1/alerts?id=eq.${encodeURIComponent(alertId)}`, {
+                    method: 'PATCH',
+                    headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ is_read: true })
+                });
+            } catch (e) { console.warn('markAlertRead error', e); }
+        }
+
+        async function markAllAlertsRead() {
+            alertsCache.forEach(a => a.is_read = true);
+            renderAlertsPanel();
+            try {
+                const cleanedUrl = supabaseUrl.trim().replace(/\/$/, "");
+                await fetch(`${cleanedUrl}/rest/v1/alerts?is_read=eq.false`, {
+                    method: 'PATCH',
+                    headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ is_read: true })
+                });
+            } catch (e) { console.warn('markAllAlertsRead error', e); }
+        }
+
+        // =====================================================================
+        // AI Chat Widget — เรียก Edge Function "ai-chat"
+        // =====================================================================
+        function toggleAiChatPanel() {
+            const panel = document.getElementById("aiChatPanel");
+            const fab = document.getElementById("aiChatFab");
+            const willShow = panel.classList.contains("hidden");
+            panel.classList.toggle("hidden");
+            if (fab) fab.classList.toggle("hidden", willShow);
+            document.getElementById("alertsPanel")?.classList.add("hidden");
+            if (willShow) document.getElementById("aiChatInput")?.focus();
+        }
+
+        async function handleAiChatSubmit(event) {
+            event.preventDefault();
+            const input = document.getElementById("aiChatInput");
+            const question = (input.value || '').trim();
+            if (!question) return;
+            input.value = '';
+
+            const messagesEl = document.getElementById("aiChatMessages");
+            messagesEl.insertAdjacentHTML('beforeend', `
+                <div class="ai-bubble-user rounded-xl rounded-tr-sm px-3 py-2 max-w-[85%] ml-auto leading-relaxed font-medium">${escapeHtml(question)}</div>
+            `);
+
+            const typingId = 'typing-' + Date.now();
+            messagesEl.insertAdjacentHTML('beforeend', `
+                <div id="${typingId}" class="ai-bubble-bot rounded-xl rounded-tl-sm px-3 py-2.5 max-w-[60%] flex items-center space-x-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 ai-typing-dot"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 ai-typing-dot"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 ai-typing-dot"></span>
+                </div>
+            `);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+
+            try {
+                const cleanedUrl = supabaseUrl.trim().replace(/\/$/, "");
+                const res = await fetch(`${cleanedUrl}/functions/v1/ai-chat`, {
+                    method: 'POST',
+                    headers: { 'apikey': supabaseKey, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question })
+                });
+                const data = await res.json();
+                document.getElementById(typingId)?.remove();
+                const answerText = res.ok ? (data.answer || 'ไม่พบคำตอบ') : `เกิดข้อผิดพลาด: ${data.error || res.status}`;
+                messagesEl.insertAdjacentHTML('beforeend', `
+                    <div class="ai-bubble-bot rounded-xl rounded-tl-sm px-3 py-2 max-w-[85%] leading-relaxed">${escapeHtml(answerText)}</div>
+                `);
+            } catch (e) {
+                document.getElementById(typingId)?.remove();
+                messagesEl.insertAdjacentHTML('beforeend', `
+                    <div class="ai-bubble-bot rounded-xl rounded-tl-sm px-3 py-2 max-w-[85%] leading-relaxed text-rose-300">ติดต่อ AI ไม่ได้ (ตรวจสอบว่า deploy Edge Function แล้วหรือยัง)</div>
+                `);
+            }
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // =====================================================================
+        // AI Report Panel — อ่าน/สร้างรายงานสรุปจากตาราง ai_daily_reports
+        // =====================================================================
+        function openAiReportModal() {
+            document.getElementById("aiReportModal").classList.remove("hidden");
+            fetchAiReports();
+        }
+        function closeAiReportModal() {
+            document.getElementById("aiReportModal").classList.add("hidden");
+        }
+
+        async function fetchAiReports() {
+            try {
+                const cleanedUrl = supabaseUrl.trim().replace(/\/$/, "");
+                const headers = { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}` };
+                const res = await fetch(`${cleanedUrl}/rest/v1/ai_daily_reports?select=*&order=created_at.desc&limit=20`, { headers, cache: 'no-store' });
+                if (res.ok) {
+                    aiReportsCache = await res.json();
+                } else {
+                    aiReportsCache = [];
+                }
+            } catch (e) {
+                aiReportsCache = [];
+            }
+            renderAiReportList();
+        }
+
+        function renderAiReportList() {
+            const el = document.getElementById("aiReportListEl");
+            if (!el) return;
+            if (!aiReportsCache || aiReportsCache.length === 0) {
+                el.innerHTML = '<div class="text-center text-slate-500 py-10">ยังไม่มีรายงาน — กดปุ่มด้านบนเพื่อให้ AI สร้างสรุปตอนนี้</div>';
+                return;
+            }
+            el.innerHTML = aiReportsCache.map(r => {
+                const isDaily = r.report_type === 'DAILY';
+                const dt = new Date(r.created_at);
+                return `
+                    <div class="p-3.5 rounded-xl border bg-slate-900/60" style="border-color: var(--ct-border);">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${isDaily ? 'bg-sky-500/15 text-sky-300' : 'bg-violet-500/15 text-violet-300'}">
+                                ${isDaily ? 'สรุปรายวัน' : 'สรุปรายสัปดาห์'}
+                            </span>
+                            <span class="text-[10px] text-slate-500 font-mono">${dt.toLocaleString('th-TH')}</span>
+                        </div>
+                        <p class="text-xs text-slate-200 leading-relaxed whitespace-pre-line">${escapeHtml(r.summary_text || '')}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function generateAiReportNow(reportType) {
+            const el = document.getElementById("aiReportListEl");
+            el.innerHTML = '<div class="text-center text-slate-400 py-10"><i class="fa-solid fa-spinner fa-spin text-xl mb-2 block"></i>AI กำลังวิเคราะห์ข้อมูล...</div>';
+            try {
+                const cleanedUrl = supabaseUrl.trim().replace(/\/$/, "");
+                const res = await fetch(`${cleanedUrl}/functions/v1/ai-report`, {
+                    method: 'POST',
+                    headers: { 'apikey': supabaseKey, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ report_type: reportType })
+                });
+                const data = await res.json();
+                if (res.ok && data.report) {
+                    aiReportsCache.unshift(data.report);
+                } else {
+                    showToast(`สร้างรายงานไม่สำเร็จ: ${data.error || res.status}`);
+                }
+            } catch (e) {
+                showToast('ติดต่อ AI ไม่ได้ (ตรวจสอบว่า deploy Edge Function แล้วหรือยัง)');
+            }
+            renderAiReportList();
+        }
+
+        // =====================================================================
+        // Initial Load: ซิงก์เต็มครั้งแรก -> เปิด Realtime -> เหลือ safety-net resync ห่าง ๆ
+        // =====================================================================
         loadStoredUser();
         fetchSupabaseUsers();
         fetchVehiclesData();
-        setInterval(fetchVehiclesData, 15000); // Changed from 4s to 15s to save Supabase Egress
+        fetchRoutesForEta();
+        fetchAlerts();
+        startRealtimeSubscriptions();
+
+        // Safety-net เผื่อ Realtime หลุดชั่วคราว (ไม่ใช่กลไกหลักอีกต่อไป) — ห่างขึ้นมากเพราะงานหลักมาทาง Realtime แล้ว
+        setInterval(fetchVehiclesData, 90000);
+        setInterval(fetchRoutesForEta, 90000);
         setInterval(fetchSupabaseUsers, 60000);
     </script>
 </body>

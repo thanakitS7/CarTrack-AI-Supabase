@@ -627,6 +627,119 @@ object SupabaseSyncManager {
         }
     }
 
+    /**
+     * Sync เส้นทาง/จุดหมายปลายทาง (geofence/route) ขึ้น Supabase ตาราง routes_geofences
+     * จำเป็นสำหรับให้เว็บแดชบอร์ดคำนวณ ETA ได้ — ก่อนหน้านี้ข้อมูลนี้อยู่แค่ใน Room DB ในเครื่อง
+     * ต้องรัน supabase/migrations/001_realtime_and_ai.sql ก่อน ไม่งั้นตารางนี้จะยังไม่มี (ฟังก์ชันจะ fail เงียบ ๆ)
+     */
+    suspend fun syncRouteGeofenceToSupabase(
+        baseUrl: String = DEFAULT_SUPABASE_URL,
+        anonKey: String = DEFAULT_ANON_KEY,
+        id: String,
+        vehicleId: String,
+        name: String,
+        type: String,
+        centerLat: Double,
+        centerLng: Double,
+        radiusMeters: Double,
+        maxAllowedSpeed: Int,
+        toleranceMeters: Int,
+        waypointsJson: String,
+        isActive: Boolean,
+        startLocationName: String,
+        endLocationName: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cleanedUrl = baseUrl.trim().removeSuffix("/").removeSuffix("/rest/v1")
+        try {
+            // waypointsJson ในเครื่องเก็บเป็น "lat,lng;lat,lng" ต้องแปลงเป็น JSON array ก่อนส่งขึ้น Supabase
+            val waypointsArray = JSONArray()
+            waypointsJson.split(";").forEach { pair ->
+                val parts = pair.split(",")
+                if (parts.size == 2) {
+                    val lat = parts[0].trim().toDoubleOrNull()
+                    val lng = parts[1].trim().toDoubleOrNull()
+                    if (lat != null && lng != null) {
+                        waypointsArray.put(JSONArray().apply { put(lat); put(lng) })
+                    }
+                }
+            }
+
+            val payload = JSONObject().apply {
+                put("id", id)
+                put("vehicle_id", vehicleId)
+                put("name", name)
+                put("type", type)
+                put("center_lat", centerLat)
+                put("center_lng", centerLng)
+                put("radius_meters", radiusMeters)
+                put("max_allowed_speed", maxAllowedSpeed)
+                put("tolerance_meters", toleranceMeters)
+                put("waypoints_json", waypointsArray.toString())
+                put("is_active", isActive)
+                put("start_location_name", startLocationName)
+                put("end_location_name", endLocationName)
+            }
+
+            val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url("$cleanedUrl/rest/v1/routes_geofences")
+                .addHeader("apikey", anonKey)
+                .addHeader("Authorization", "Bearer $anonKey")
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
+                .post(body)
+                .build()
+
+            client.newCall(request).execute().use { resp ->
+                val respStr = resp.body?.string() ?: ""
+                if (resp.isSuccessful) {
+                    Result.success("Sync เส้นทางขึ้น Supabase สำเร็จ")
+                } else {
+                    Result.failure(Exception("HTTP ${resp.code}: $respStr"))
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * ดึงแจ้งเตือนที่ AI (Edge Function "ai-anomaly") ตรวจพบล่าสุดของรถคันนี้ ที่ยังไม่เคยเห็นมาก่อน
+     * ใช้ poll เป็นระยะจากแอพ เพื่อแจ้งเตือนคนขับ/ผู้ดูแลแบบเกือบเรียลไทม์ โดยไม่ต้องเพิ่ม dependency WebSocket ใหม่
+     */
+    suspend fun fetchNewAiAlertsForVehicle(
+        baseUrl: String = DEFAULT_SUPABASE_URL,
+        anonKey: String = DEFAULT_ANON_KEY,
+        vehicleId: String,
+        sinceTimestampMs: Long
+    ): Result<List<JSONObject>> = withContext(Dispatchers.IO) {
+        val cleanedUrl = baseUrl.trim().removeSuffix("/").removeSuffix("/rest/v1")
+        try {
+            val url = "$cleanedUrl/rest/v1/alerts?vehicle_id=eq.$vehicleId&type=like.AI_*&timestamp=gt.$sinceTimestampMs&order=timestamp.desc&limit=10"
+            val request = Request.Builder()
+                .url(url)
+                .addHeader("apikey", anonKey)
+                .addHeader("Authorization", "Bearer $anonKey")
+                .get()
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string() ?: ""
+                if (response.isSuccessful) {
+                    val jsonArray = JSONArray(body)
+                    val list = mutableListOf<JSONObject>()
+                    for (i in 0 until jsonArray.length()) list.add(jsonArray.getJSONObject(i))
+                    Result.success(list)
+                } else {
+                    // ตาราง alerts เดิมมีอยู่แล้ว แต่ type=AI_* จะยังไม่มีแถวจนกว่าจะ deploy ai-anomaly function
+                    Result.success(emptyList())
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     const val SUPABASE_SQL_SETUP_SCRIPT = """-- ===================================================
 -- 🐘 SUPABASE DATABASE SETUP SCRIPT FOR POSTAL TRACKING APP
 -- คัดลอกคำสั่ง SQL ทั้งหมดนี้ไปวางที่ Supabase > SQL Editor แล้วกด RUN

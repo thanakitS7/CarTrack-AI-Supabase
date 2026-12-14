@@ -243,6 +243,56 @@ class TrackingViewModel(application: Application) : AndroidViewModel(application
                 syncVehiclesFromCloud()
             }
         }
+
+        // Poll สำหรับแจ้งเตือนที่ฝั่งเซิร์ฟเวอร์ (Supabase Edge Function "ai-anomaly") ตรวจพบ
+        // เช่น ขับเร็วเกิน/ออกนอกเขต/ขาดการติดต่อ แล้วนำมาแสดงในหน้าแจ้งเตือนเดิม (AlertLogScreen)
+        // ใช้ polling แทน WebSocket Realtime เพื่อลดความเสี่ยงจาก dependency ที่ยังไม่ได้ทดสอบจริง
+        var lastAiAlertCheckMs = System.currentTimeMillis()
+        viewModelScope.launch {
+            while (isActive) {
+                delay(25_000)
+                try {
+                    val vId = selectedVehicleId.value
+                    if (vId.isNotBlank() && _isSupabaseSyncEnabled.value) {
+                        val checkFromMs = lastAiAlertCheckMs
+                        lastAiAlertCheckMs = System.currentTimeMillis()
+                        val result = com.example.util.SupabaseSyncManager.fetchNewAiAlertsForVehicle(
+                            baseUrl = _supabaseUrl.value,
+                            anonKey = _supabaseAnonKey.value,
+                            vehicleId = vId,
+                            sinceTimestampMs = checkFromMs
+                        )
+                        result.getOrNull()?.forEach { aiAlertJson ->
+                            val alertType = aiAlertJson.optString("type", "AI_ALERT")
+                            val severity = when {
+                                alertType.contains("OVERSPEED") -> "CRITICAL"
+                                alertType.contains("OUT_OF_ZONE") -> "HIGH"
+                                alertType.contains("OFFLINE") -> "WARNING"
+                                else -> "INFO"
+                            }
+                            val vehicle = allVehicles.value.find { it.id == vId }
+                            val alert = com.example.data.AlertEntity(
+                                vehicleId = vId,
+                                vehicleName = vehicle?.name ?: vId,
+                                licensePlate = vehicle?.licensePlate ?: "",
+                                alertType = alertType,
+                                severity = severity,
+                                title = "🤖 " + aiAlertJson.optString("title", "AI ตรวจพบความผิดปกติ"),
+                                description = aiAlertJson.optString("message", ""),
+                                latitude = aiAlertJson.optDouble("latitude", 0.0),
+                                longitude = aiAlertJson.optDouble("longitude", 0.0),
+                                distanceFromRouteMeters = 0,
+                                timestamp = aiAlertJson.optLong("timestamp", System.currentTimeMillis()),
+                                isAcknowledged = false
+                            )
+                            repository.addAlert(alert)
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        }
     }
 
     private val _isRealGpsActive = MutableStateFlow(false)
@@ -1280,6 +1330,30 @@ class TrackingViewModel(application: Application) : AndroidViewModel(application
                 endLocationName = endName
             )
             repository.addRoute(newRoute)
+
+            // Sync เส้นทางขึ้น Supabase ด้วย เพื่อให้เว็บแดชบอร์ดคำนวณ ETA ได้ (ถ้าตาราง routes_geofences
+            // ยังไม่ถูกสร้าง/migrate บน Supabase ฟังก์ชันนี้จะ fail เงียบ ๆ ไม่กระทบการทำงานในแอพ)
+            try {
+                com.example.util.SupabaseSyncManager.syncRouteGeofenceToSupabase(
+                    baseUrl = _supabaseUrl.value.ifBlank { com.example.util.SupabaseSyncManager.DEFAULT_SUPABASE_URL },
+                    anonKey = _supabaseAnonKey.value.ifBlank { com.example.util.SupabaseSyncManager.DEFAULT_ANON_KEY },
+                    id = newRoute.id,
+                    vehicleId = newRoute.vehicleId,
+                    name = newRoute.name,
+                    type = newRoute.type,
+                    centerLat = newRoute.centerLat,
+                    centerLng = newRoute.centerLng,
+                    radiusMeters = newRoute.radiusMeters,
+                    maxAllowedSpeed = newRoute.maxAllowedSpeed,
+                    toleranceMeters = newRoute.toleranceMeters,
+                    waypointsJson = newRoute.waypointsJson,
+                    isActive = newRoute.isActive,
+                    startLocationName = newRoute.startLocationName,
+                    endLocationName = newRoute.endLocationName
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
     }
 

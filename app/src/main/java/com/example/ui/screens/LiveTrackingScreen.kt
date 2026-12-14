@@ -1,15 +1,11 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -213,11 +209,15 @@ fun LiveTrackingScreen(
     }
 
     // Connect real mobile GPS location updates
+    // ใช้ FusedLocationProviderClient (Google Play Services) แทน LocationManager แบบดิบ
+    // เพราะบางเครื่อง/บาง provider อาจไม่ยิง callback เลย ทำให้พิกัดค้างและไม่ไปที่เว็บเรียลไทม์
     DisposableEffect(isGpsPermissionGranted) {
         if (isGpsPermissionGranted) {
-            val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-            val locationListener = object : LocationListener {
-                override fun onLocationChanged(location: Location) {
+            val fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(context)
+
+            val locationCallback = object : com.google.android.gms.location.LocationCallback() {
+                override fun onLocationResult(result: com.google.android.gms.location.LocationResult) {
+                    val location = result.lastLocation ?: return
                     val speedKmh = if (location.hasSpeed()) (location.speed * 3.6f).toInt() else 0
                     viewModel.updateRealGpsLocation(
                         lat = location.latitude,
@@ -227,10 +227,6 @@ fun LiveTrackingScreen(
                         accuracy = location.accuracy
                     )
                 }
-                @Deprecated("Deprecated in Java")
-                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-                override fun onProviderEnabled(provider: String) {}
-                override fun onProviderDisabled(provider: String) {}
             }
 
             val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
@@ -244,17 +240,18 @@ fun LiveTrackingScreen(
 
             if (hasFine || hasCoarse) {
                 try {
-                    if (locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) {
-                        locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 1f, locationListener)
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-
-                try {
-                    if (locationManager?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true) {
-                        locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 2000L, 3f, locationListener)
-                    }
+                    val locationRequest = com.google.android.gms.location.LocationRequest.Builder(
+                        com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY,
+                        1000L
+                    )
+                        .setMinUpdateIntervalMillis(1000L)
+                        .setMinUpdateDistanceMeters(1f)
+                        .build()
+                    fusedLocationClient.requestLocationUpdates(
+                        locationRequest,
+                        locationCallback,
+                        android.os.Looper.getMainLooper()
+                    )
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
@@ -262,7 +259,7 @@ fun LiveTrackingScreen(
 
             onDispose {
                 try {
-                    locationManager?.removeUpdates(locationListener)
+                    fusedLocationClient.removeLocationUpdates(locationCallback)
                 } catch (e: Exception) {}
             }
         } else {

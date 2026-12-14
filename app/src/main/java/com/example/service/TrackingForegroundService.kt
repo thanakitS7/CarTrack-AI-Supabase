@@ -11,10 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
 import android.os.Build
-import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -22,6 +19,12 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.AppDatabase
 import com.example.data.TrackingRepository
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,8 +35,8 @@ import kotlinx.coroutines.launch
 class TrackingForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var locationManager: LocationManager? = null
-    private var locationListener: LocationListener? = null
+    private var fusedLocationClient: FusedLocationProviderClient? = null
+    private var locationCallback: LocationCallback? = null
 
     private var lastSyncTimeMs = 0L
 
@@ -159,43 +162,28 @@ class TrackingForegroundService : Service() {
             return
         }
 
-        locationManager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
 
-        locationListener = object : LocationListener {
-            override fun onLocationChanged(location: Location) {
+        // FusedLocationProviderClient ใช้ GPS+Network+Wi-Fi ผสมกันอัตโนมัติ (Google Play Services)
+        // เสถียรกว่า LocationManager แบบดิบ ซึ่งบางเครื่อง/บาง provider ไม่ยิง callback เลยทำให้พิกัดค้าง
+        val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
+            .setMinUpdateIntervalMillis(1000L)
+            .setMinUpdateDistanceMeters(1f)
+            .build()
+
+        locationCallback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                val location = result.lastLocation ?: return
                 handleNewLocation(location)
             }
-
-            @Deprecated("Deprecated in Java")
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-            override fun onProviderEnabled(provider: String) {}
-            override fun onProviderDisabled(provider: String) {}
-        }
-
-        val listener = locationListener ?: return
-
-        try {
-            if (locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) {
-                locationManager?.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER,
-                    1000L,
-                    1f,
-                    listener
-                )
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
         }
 
         try {
-            if (locationManager?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true) {
-                locationManager?.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
-                    2000L,
-                    3f,
-                    listener
-                )
-            }
+            fusedLocationClient?.requestLocationUpdates(
+                locationRequest,
+                locationCallback as LocationCallback,
+                mainLooper
+            )
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -260,7 +248,7 @@ class TrackingForegroundService : Service() {
 
     private fun stopTrackingInternal() {
         try {
-            locationListener?.let { locationManager?.removeUpdates(it) }
+            locationCallback?.let { fusedLocationClient?.removeLocationUpdates(it) }
         } catch (e: Exception) {
             e.printStackTrace()
         }
