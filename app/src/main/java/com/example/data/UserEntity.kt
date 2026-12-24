@@ -11,7 +11,7 @@ data class UserEntity(
     val role: String = "DRIVER", // "DRIVER", "MANAGER", "ADMIN", "DISPATCHER", "STAFF"
     val email: String = "",
     val phone: String = "",
-    val password: String = "123456",
+    val password: String = "", // เลิกใช้แล้ว (คงคอลัมน์ไว้เพื่อไม่ให้ข้อมูลในเครื่องถูกล้างจากการเปลี่ยน schema)
     val officeName: String = "ปณ.เมืองขอนแก่น",
     val postalCode: String = "40000",
     val provinceGroup: String = "ขอนแก่น (ขก)",

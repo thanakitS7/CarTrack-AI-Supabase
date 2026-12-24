@@ -77,16 +77,11 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
     val allVehicles by viewModel.allVehicles.collectAsState()
     val allUsers by viewModel.allUsers.collectAsState()
     val activeVehicle by viewModel.activeVehicle.collectAsState()
-    val isGoogleSheetsSyncEnabled by viewModel.isGoogleSheetsSyncEnabled.collectAsState()
-    val googleSheetsUrl by viewModel.googleSheetsUrl.collectAsState()
 
     val currentUser by viewModel.currentUser.collectAsState()
 
-    var isAdminUnlocked by remember(currentUser) {
-        mutableStateOf(currentUser?.role?.uppercase() in listOf("ADMIN", "MANAGER", "SUPERADMIN"))
-    }
-    var adminPinInput by remember { mutableStateOf("") }
-    var pinError by remember { mutableStateOf(false) }
+    val myRole = currentUser?.role?.uppercase()
+    val isSystemAdmin = myRole == "ADMIN"
 
     var searchQuery by remember { mutableStateOf("") }
     var vehicleToEdit by remember { mutableStateOf<VehicleEntity?>(null) }
@@ -94,7 +89,6 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
     var showAddVehicleDialog by remember { mutableStateOf(false) }
 
     var selectedAdminTab by remember { mutableStateOf("VEHICLES") } // "VEHICLES" or "USERS"
-    var showSqlSetupDialog by remember { mutableStateOf(false) }
     var showAddUserDialog by remember { mutableStateOf(false) }
     var userToEdit by remember { mutableStateOf<UserEntity?>(null) }
     var userToDelete by remember { mutableStateOf<UserEntity?>(null) }
@@ -105,9 +99,8 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
         v.driverName.contains(searchQuery, ignoreCase = true)
     }
 
-    // Unlocked Admin View vs Locked Protection Screen
-    if (!isAdminUnlocked) {
-        // Locked Screen asking for Admin Passcode / PIN
+    // เฉพาะบัญชีที่มีสิทธิ์ (ไม่มี PIN ลัดแล้ว)
+    if (myRole != "ADMIN" && myRole != "MANAGER") {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -150,73 +143,10 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "ผู้ใช้ทั่วไป (User) ไม่สามารถแก้ไขข้อมูลได้ กรุณากรอกรหัส Admin PIN เพื่อปลดล็อกเข้าสู่ระบบจัดการ:",
+                        text = "หน้านี้ใช้ได้เฉพาะบัญชี ADMIN และ MANAGER กรุณาเข้าสู่ระบบด้วยบัญชีที่มีสิทธิ์",
                         color = Color.LightGray,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    OutlinedTextField(
-                        value = adminPinInput,
-                        onValueChange = {
-                            adminPinInput = it
-                            pinError = false
-                        },
-                        label = { Text("กรอกรหัส Admin PIN") },
-                        leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, tint = Color(0xFF38BDF8)) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        isError = pinError,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF38BDF8),
-                            unfocusedBorderColor = Color(0xFF334155),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (pinError) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "❌ รหัส PIN ไม่ถูกต้อง! กรุณาลองใหม่อีกครั้ง",
-                            color = Color(0xFFEF4444),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Button(
-                        onClick = {
-                            val validPins = setOf("0511", "1234", "9999", "0000", "1111")
-                            if (adminPinInput.trim() in validPins) {
-                                isAdminUnlocked = true
-                                Toast.makeText(context, "🔓 เข้าสู่ระบบ Admin เรียบร้อยแล้ว", Toast.LENGTH_SHORT).show()
-                            } else {
-                                pinError = true
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(Icons.Default.LockOpen, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("ปลดล็อกเข้าสู่ระบบ Admin", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "🔑 รหัส PIN เริ่มต้น: 0511 หรือ 1234",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 11.sp
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -229,7 +159,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                         Text(
                             text = "💡 หมายเหตุ: ข้อมูลที่ Admin แก้ไขในหน้านี้ จะเชื่อมโยงไปแสดงที่หน้าแอพของผู้ใช้รถ (User) และส่งต่อไปยัง Google Sheet ทันทีแบบ Real-time",
                             color = Color(0xFF38BDF8),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             modifier = Modifier.padding(10.dp)
                         )
                     }
@@ -300,16 +230,6 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                     )
                                 }
                             }
-
-                            IconButton(
-                                onClick = {
-                                    isAdminUnlocked = false
-                                    adminPinInput = ""
-                                    Toast.makeText(context, "🔒 ล็อกระบบ Admin เรียบร้อย", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Icon(Icons.Default.Lock, contentDescription = "Lock Admin", tint = Color(0xFFEF4444))
-                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -334,7 +254,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                 Text(
                                     text = "⚡ เชื่อมโยง Real-time: แก้ไขที่นี่ อัปเดตไปยังหน้า User และ Supabase ทันที",
                                     color = Color(0xFF38BDF8),
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -365,7 +285,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                 Text(
                                     text = "ซิงค์และบันทึกประวัติการใช้รถและพิกัด GPS ตรงกับฐานข้อมูล Supabase 100%",
                                     color = Color.LightGray,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 2,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
@@ -392,20 +312,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                     ) {
                                         Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("ดึงข้อมูล Supabase", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-
-                                    Button(
-                                        onClick = { showSqlSetupDialog = true },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(36.dp)
-                                    ) {
-                                        Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("🐘 คำสั่ง SQL สร้าง DB", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("ดึงข้อมูล Supabase", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -544,7 +451,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                                     Text(
                                                         text = "🏢 ${vehicle.officeName} • 📍 กลุ่มจังหวัด: ${vehicle.provinceGroup}",
                                                         color = Color(0xFF38BDF8),
-                                                        fontSize = 11.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Medium
                                                     )
                                                 }
@@ -618,7 +525,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                                         Text(
                                                             text = "กำลังแสดงในแอพ User",
                                                             color = Color.White,
-                                                            fontSize = 10.sp,
+                                                            fontSize = 12.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                         )
@@ -631,7 +538,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                                         },
                                                         modifier = Modifier.height(28.dp)
                                                     ) {
-                                                        Text("เลือกให้ User ใช้งาน", fontSize = 11.sp, color = Color(0xFF38BDF8))
+                                                        Text("เลือกให้ User ใช้งาน", fontSize = 12.sp, color = Color(0xFF38BDF8))
                                                     }
                                                 }
                                             }
@@ -647,7 +554,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                             Text(
                                                 text = "สถานะ: ${vehicle.status} • GPS: ${String.format("%.4f", vehicle.currentLat)}, ${String.format("%.4f", vehicle.currentLng)}",
                                                 color = Color.Gray,
-                                                fontSize = 10.sp
+                                                fontSize = 12.sp
                                             )
 
                                             Button(
@@ -661,7 +568,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                             ) {
                                                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(12.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("เลือกคันนี้", fontSize = 10.sp, color = Color.White)
+                                                Text("เลือกคันนี้", fontSize = 12.sp, color = Color.White)
                                             }
                                         }
                                     }
@@ -700,7 +607,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("+ เพิ่ม User ใหม่", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("+ เพิ่ม User ใหม่", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -786,7 +693,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                                             Text(
                                                                 text = user.role,
                                                                 color = roleColor,
-                                                                fontSize = 10.sp,
+                                                                fontSize = 12.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                             )
@@ -795,37 +702,44 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                                                     Text(
                                                         text = roleLabel,
                                                         color = roleColor,
-                                                        fontSize = 11.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Medium
                                                     )
                                                     if (user.username.isNotBlank()) {
                                                         Text(
                                                             text = "👤 Username: ${user.username}",
                                                             color = Color(0xFF10B981),
-                                                            fontSize = 11.sp,
+                                                            fontSize = 12.sp,
                                                             fontWeight = FontWeight.Bold
                                                         )
                                                     }
                                                     Text(
-                                                        text = "📞 เบอร์: ${if (user.phone.isNotBlank()) user.phone else "-"} • 🔑 Pass: ${if (user.password.isNotBlank()) user.password else "123456"}",
+                                                        text = "📞 เบอร์: ${if (user.phone.isNotBlank()) user.phone else "-"} • ${when (user.status) { "ACTIVE" -> "ใช้งาน"; "PENDING" -> "⏳ รออนุมัติ"; else -> "🚫 ปิดใช้งาน" }}",
                                                         color = Color.LightGray,
-                                                        fontSize = 11.sp
+                                                        fontSize = 12.sp
                                                     )
                                                     Text(
                                                         text = "🏢 ${user.officeName}",
                                                         color = Color.LightGray,
-                                                        fontSize = 11.sp
+                                                        fontSize = 12.sp
                                                     )
                                                     Text(
                                                         text = "📍 ควบคุมกลุ่มจังหวัด: ${user.provinceGroup}",
                                                         color = Color(0xFF38BDF8),
-                                                        fontSize = 11.sp,
+                                                        fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                 }
                                             }
 
-                                            Row {
+                                            if (isSystemAdmin) Row {
+                                                if (user.status != "ACTIVE") {
+                                                    TextButton(onClick = {
+                                                        viewModel.approveUser(user.id) { _, msg ->
+                                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }) { Text("อนุมัติ", color = Color(0xFF10B981), fontSize = 12.sp) }
+                                                }
                                                 IconButton(
                                                     onClick = { userToEdit = user },
                                                     modifier = Modifier.size(32.dp)
@@ -1014,7 +928,6 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                             provinceGroup = editProvinceGroup
                         )
                         vehicleToEdit = null
-                        Toast.makeText(context, "อัปเดตไปยังหน้า User และ Google Sheets เรียบร้อย!", Toast.LENGTH_SHORT).show()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4))
                 ) {
@@ -1046,7 +959,6 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                     onClick = {
                         viewModel.deleteVehicle(targetV.id)
                         vehicleToDelete = null
-                        Toast.makeText(context, "ลบยานพาหนะเรียบร้อยแล้ว", Toast.LENGTH_SHORT).show()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))
                 ) {
@@ -1068,68 +980,6 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
             onAdd = { name, plate, model, driver, office, postal, provinceGroup ->
                 viewModel.addNewVehicle(name, plate, model, driver, office, postal, provinceGroup)
                 showAddVehicleDialog = false
-                Toast.makeText(context, "เพิ่มยานพาหนะ $plate ($driver) เรียบร้อย!", Toast.LENGTH_SHORT).show()
-            }
-        )
-    }
-
-    // SQL Setup Dialog for Supabase
-    if (showSqlSetupDialog) {
-        val sqlScript = com.example.util.SupabaseSyncManager.SUPABASE_SQL_SETUP_SCRIPT
-        AlertDialog(
-            onDismissRequest = { showSqlSetupDialog = false },
-            containerColor = Color.White,
-            title = {
-                Text("🐘 คำสั่ง SQL สร้าง DB ใน Supabase", color = Color(0xFF1D1B20), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "นำคำสั่ง SQL ด้านล่างนี้ไปวางใน Supabase -> SQL Editor แล้วกด Run เพื่อสร้างตาราง users, vehicles และ telemetry_history พร้อม RLS Policy:",
-                        fontSize = 12.sp,
-                        color = Color(0xFF49454F)
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFF0F172A),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp)
-                    ) {
-                        LazyColumn(modifier = Modifier.padding(10.dp)) {
-                            item {
-                                Text(
-                                    text = sqlScript,
-                                    color = Color(0xFF38BDF8),
-                                    fontSize = 10.sp,
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clip = ClipData.newPlainText("Supabase SQL", sqlScript)
-                        clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, "📋 คัดลอกคำสั่ง SQL เรียบร้อยแล้ว! นำไปวางใน Supabase SQL Editor ได้เลย", Toast.LENGTH_LONG).show()
-                        showSqlSetupDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
-                ) {
-                    Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("คัดลอกคำสั่ง SQL")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSqlSetupDialog = false }) {
-                    Text("ปิด")
-                }
             }
         )
     }
@@ -1140,7 +990,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
         var addName by remember { mutableStateOf("") }
         var addRole by remember { mutableStateOf("DRIVER") }
         var addPhone by remember { mutableStateOf("") }
-        var addPassword by remember { mutableStateOf("123456") }
+        var addPassword by remember { mutableStateOf("") }
         var addOffice by remember { mutableStateOf("ปณ.เมืองขอนแก่น") }
         var addProvinceGroup by remember { mutableStateOf("ขอนแก่น (ขก)") }
         var roleDropdownExpanded by remember { mutableStateOf(false) }
@@ -1247,7 +1097,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                             Text(
                                 text = "👑 สิทธิ์ MANAGER: สามารถดูและควบคุมยานพาหนะเฉพาะในกลุ่มจังหวัดที่สังกัดได้เท่านั้น",
                                 color = Color(0xFF92400E),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 modifier = Modifier.padding(8.dp)
                             )
                         }
@@ -1310,7 +1160,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                     OutlinedTextField(
                         value = addPassword,
                         onValueChange = { addPassword = it },
-                        label = { Text("🔑 รหัสผ่าน (Password)") },
+                        label = { Text("🔑 รหัสผ่าน (อย่างน้อย 8 ตัว)") },
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color(0xFF1D1B20), unfocusedTextColor = Color(0xFF1D1B20)),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1356,11 +1206,11 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
     // Edit User Dialog
     if (userToEdit != null) {
         val targetUser = userToEdit!!
-        var editUsername by remember { mutableStateOf(targetUser.username) }
+        val editUsername = targetUser.username
         var editName by remember { mutableStateOf(targetUser.name) }
         var editRole by remember { mutableStateOf(targetUser.role) }
         var editPhone by remember { mutableStateOf(targetUser.phone) }
-        var editPassword by remember { mutableStateOf(targetUser.password) }
+        var editPassword by remember { mutableStateOf("") }
         var editOffice by remember { mutableStateOf(targetUser.officeName) }
         var editProvinceGroup by remember { mutableStateOf(targetUser.provinceGroup) }
         var roleDropdownExpanded by remember { mutableStateOf(false) }
@@ -1396,7 +1246,8 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = editUsername,
-                        onValueChange = { editUsername = it },
+                        onValueChange = {},
+                        readOnly = true, // เปลี่ยน username ไม่ได้ เพราะใช้เป็นบัญชีล็อกอิน
                         label = { Text("👤 ชื่อผู้ใช้ / Username") },
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color(0xFF1D1B20), unfocusedTextColor = Color(0xFF1D1B20)),
                         modifier = Modifier.fillMaxWidth()
@@ -1463,7 +1314,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                             Text(
                                 text = "👑 สิทธิ์ MANAGER: สามารถดูและควบคุมยานพาหนะเฉพาะในกลุ่มจังหวัดที่สังกัดได้เท่านั้น",
                                 color = Color(0xFF92400E),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 modifier = Modifier.padding(8.dp)
                             )
                         }
@@ -1525,7 +1376,7 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                     OutlinedTextField(
                         value = editPassword,
                         onValueChange = { editPassword = it },
-                        label = { Text("🔑 รหัสผ่าน (Password)") },
+                        label = { Text("🔑 ตั้งรหัสผ่านใหม่ (เว้นว่าง = ไม่เปลี่ยน)") },
                         colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color(0xFF1D1B20), unfocusedTextColor = Color(0xFF1D1B20)),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1544,14 +1395,12 @@ fun AdminUserManagementScreen(viewModel: TrackingViewModel) {
                     onClick = {
                         val updated = targetUser.copy(
                             name = editName,
-                            username = editUsername,
                             role = editRole,
                             phone = editPhone,
-                            password = editPassword,
                             officeName = editOffice,
                             provinceGroup = editProvinceGroup
                         )
-                        viewModel.updateUserInSupabase(updated) { _, msg ->
+                        viewModel.updateUserInSupabase(updated, editPassword) { _, msg ->
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
                         userToEdit = null
