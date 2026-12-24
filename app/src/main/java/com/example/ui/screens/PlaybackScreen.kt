@@ -89,14 +89,8 @@ fun PlaybackScreen(
     modifier: Modifier = Modifier
 ) {
     val vehicle by viewModel.activeVehicle.collectAsState()
-    val recentPoints by viewModel.activeHistoryPoints.collectAsState()
-    val historyPoints = remember(recentPoints) {
-        val midnight = java.util.Calendar.getInstance().apply {
-            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        recentPoints.filter { it.timestamp >= midnight }
-    }
+    val historyPoints by viewModel.activeHistoryPoints.collectAsState()
+    val tripDistanceMeters by viewModel.tripDistanceMeters.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -115,14 +109,7 @@ fun PlaybackScreen(
         (historyPoints.sumOf { it.speedKmh } / historyPoints.size)
     } else 0
     val totalDeviations = historyPoints.count { it.isDeviationPoint }
-    // กฎเดียวกับบนเว็บ: ไม่นับช่วงที่สั้นกว่า 5 เมตร และช่วงที่เร็วเกินจริง
-    val tripDistanceKm = remember(historyPoints) {
-        historyPoints.zipWithNext().sumOf { (a, b) ->
-            val meters = com.example.util.GeoUtils.distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude)
-            val seconds = (b.timestamp - a.timestamp) / 1000.0
-            if (meters > 5 && seconds > 0 && meters / seconds * 3.6 <= 180) meters else 0.0
-        } / 1000.0
-    }
+    val tripDistanceKm = (tripDistanceMeters / 1000.0)
 
     val startTimeStr = historyPoints.firstOrNull()?.timestamp?.let {
         DateFormat.format("HH:mm", it).toString()
@@ -231,7 +218,7 @@ fun PlaybackScreen(
                         Text(
                             text = "$startTimeStr - $endTimeStr น.",
                             color = Color(0xFF10B981),
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                             maxLines = 1
@@ -252,7 +239,7 @@ fun PlaybackScreen(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            Text(text = "ระยะทางวันนี้", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                            Text(text = "ระยะทางวันนี้", color = Color(0xFF94A3B8), fontSize = 10.sp)
                             Text(
                                 text = "${String.format(Locale.US, "%.1f", tripDistanceKm)} กม.",
                                 color = Color(0xFF38BDF8),
@@ -268,7 +255,7 @@ fun PlaybackScreen(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            Text(text = "ความเร็วสูงสุด", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                            Text(text = "ความเร็วสูงสุด", color = Color(0xFF94A3B8), fontSize = 10.sp)
                             Text(
                                 text = "${maxSpeedToday} กม./ชม.",
                                 color = Color(0xFFF59E0B),
@@ -284,7 +271,7 @@ fun PlaybackScreen(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            Text(text = "บันทึกพิกัด", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                            Text(text = "บันทึกพิกัด", color = Color(0xFF94A3B8), fontSize = 10.sp)
                             Text(
                                 text = "${historyPoints.size} จุด",
                                 color = Color(0xFFA855F7),
@@ -300,7 +287,7 @@ fun PlaybackScreen(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            Text(text = "ออกนอกเส้นทาง", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                            Text(text = "ออกนอกเส้นทาง", color = Color(0xFF94A3B8), fontSize = 10.sp)
                             Text(
                                 text = "${totalDeviations} จุด",
                                 color = if (totalDeviations > 0) CrimsonAlert else EmeraldSafe,
@@ -442,7 +429,7 @@ fun PlaybackScreen(
                                 Text(
                                     text = "พิกัด: ${String.format(Locale.US, "%.5f", currentPoint.latitude)}, ${String.format(Locale.US, "%.5f", currentPoint.longitude)}",
                                     color = Color(0xFF94A3B8),
-                                    fontSize = 12.sp
+                                    fontSize = 11.sp
                                 )
                             }
 
@@ -569,7 +556,7 @@ fun PlaybackScreen(
                                         Text(
                                             text = "Lat: ${String.format(Locale.US, "%.4f", item.latitude)}, Lng: ${String.format(Locale.US, "%.5f", item.longitude)}",
                                             color = Color(0xFF94A3B8),
-                                            fontSize = 12.sp
+                                            fontSize = 11.sp
                                         )
                                     }
                                 }
@@ -585,14 +572,14 @@ fun PlaybackScreen(
                                         Text(
                                             text = "⚠️ ออกนอกเส้นทาง",
                                             color = CrimsonAlert,
-                                            fontSize = 12.sp,
+                                            fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     } else {
                                         Text(
                                             text = if (item.speedKmh > 3) "MOVING" else "IDLE",
                                             color = if (item.speedKmh > 3) Color(0xFF10B981) else Color(0xFFF59E0B),
-                                            fontSize = 12.sp,
+                                            fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }

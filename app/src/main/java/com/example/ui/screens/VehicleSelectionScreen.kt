@@ -77,12 +77,14 @@ fun VehicleSelectionScreen(
 
     val user = currentUser ?: return
 
-    val canManage = user.role.uppercase() in listOf("ADMIN", "MANAGER")
-
     var filterScope by remember { mutableStateOf("OFFICE") } // "OFFICE", "ALL"
     var searchQuery by remember { mutableStateOf("") }
     var showAddVehicleDialog by remember { mutableStateOf(false) }
 
+    // Dialog form state for new vehicle
+    var newVehicleName by remember { mutableStateOf("") }
+    var newLicensePlate by remember { mutableStateOf("") }
+    var newDriverName by remember { mutableStateOf(user.name) }
 
     // Match user postal_code with vehicle post_id
     fun isMatchingOffice(user: com.example.data.UserEntity, vehicle: com.example.data.VehicleEntity): Boolean {
@@ -191,16 +193,16 @@ fun VehicleSelectionScreen(
                                     color = Color(0xFF10B981).copy(alpha = 0.25f)
                                 ) {
                                     Text(
-                                        text = when (user.role.uppercase()) { "ADMIN" -> "แอดมิน"; "MANAGER" -> "ผู้จัดการ"; "DISPATCHER" -> "ผู้จ่ายงาน"; "STAFF" -> "เจ้าหน้าที่"; else -> "คนขับ" },
+                                        text = user.role,
                                         color = Color(0xFF10B981),
-                                        fontSize = 12.sp,
+                                        fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                     )
                                 }
                             }
                             Text(
-                                text = user.officeName,
+                                text = "🏢 ${user.officeName}",
                                 color = Color(0xFF38BDF8),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
@@ -234,15 +236,15 @@ fun VehicleSelectionScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "เลือกรถที่จะขับ",
+                        text = "🚚 เลือกยานพาหนะ",
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${filteredVehicles.size} คัน",
+                        text = "สังกัด ${user.officeName} (${filteredVehicles.size} คัน)",
                         color = Color(0xFF94A3B8),
-                        fontSize = 12.sp
+                        fontSize = 11.sp
                     )
                 }
 
@@ -250,26 +252,26 @@ fun VehicleSelectionScreen(
                     FilterChip(
                         selected = filterScope == "OFFICE",
                         onClick = { filterScope = "OFFICE" },
-                        label = { Text("ที่ทำการนี้", fontSize = 12.sp) },
+                        label = { Text("เฉพาะที่ทำการนี้", fontSize = 10.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Color(0xFF0284C7),
                             selectedLabelColor = Color.White,
                             containerColor = Color(0xFF1E293B),
                             labelColor = Color.LightGray
                         ),
-                        modifier = Modifier.height(40.dp)
+                        modifier = Modifier.height(28.dp)
                     )
                     FilterChip(
                         selected = filterScope == "ALL",
                         onClick = { filterScope = "ALL" },
-                        label = { Text("ทั้งหมด (${allVehicles.size})", fontSize = 12.sp) },
+                        label = { Text("ทั้งหมด (${allVehicles.size})", fontSize = 10.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Color(0xFF475569),
                             selectedLabelColor = Color.White,
                             containerColor = Color(0xFF1E293B),
                             labelColor = Color.LightGray
                         ),
-                        modifier = Modifier.height(40.dp)
+                        modifier = Modifier.height(28.dp)
                     )
                 }
             }
@@ -285,7 +287,7 @@ fun VehicleSelectionScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("ค้นหาทะเบียน/ชื่อรถ/คนขับ...", fontSize = 12.sp) },
+                    placeholder = { Text("ค้นหาทะเบียน/ชื่อรถ/คนขับ...", fontSize = 11.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(16.dp)) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,
@@ -295,11 +297,11 @@ fun VehicleSelectionScreen(
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(54.dp),
+                        .height(44.dp),
                     singleLine = true
                 )
 
-                if (canManage) Button(
+                Button(
                     onClick = { showAddVehicleDialog = true },
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
@@ -308,20 +310,19 @@ fun VehicleSelectionScreen(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(2.dp))
-                    Text("เพิ่มรถ", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("เพิ่มรถ", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
                 IconButton(
                     onClick = {
-                        viewModel.syncVehiclesFromCloud { _, message ->
-                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                        }
+                        viewModel.resetDatabaseWithKhonKaenData()
+                        Toast.makeText(context, "รีเซ็ตข้อมูลรถประจำ ${user.officeName} เรียบร้อยแล้ว", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier
                         .size(44.dp)
                         .background(Color(0xFF334155), RoundedCornerShape(8.dp))
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "โหลดรายชื่อรถใหม่", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Refresh, contentDescription = "รีเซ็ต", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -350,28 +351,28 @@ fun VehicleSelectionScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "ไม่พบรถ",
+                            text = "ไม่พบรถสังกัดที่ทำการ '${user.officeName}'",
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "ลองดูรถทั้งหมด หรือแจ้งผู้จัดการให้เพิ่มรถของที่ทำการนี้",
+                            text = "กด '+ เพิ่มรถ' เพื่อเพิ่มรถคันใหม่ หรือกดปุ่มรีเซ็ตเพื่อโหลดรถสาธิต",
                             color = Color(0xFF94A3B8),
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Button(
                             onClick = {
-                                filterScope = "ALL"
-                                searchQuery = ""
+                                viewModel.resetDatabaseWithKhonKaenData()
+                                Toast.makeText(context, "โหลดรถสาธิตเรียบร้อย!", Toast.LENGTH_SHORT).show()
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8)),
                             modifier = Modifier.height(36.dp)
                         ) {
-                            Text("ดูรถทั้งหมด", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("⚡ โหลดรถสาธิต ${user.officeName}", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -382,6 +383,13 @@ fun VehicleSelectionScreen(
                 ) {
                     items(filteredVehicles, key = { it.id }) { vehicle ->
                         val isSelected = (vehicle.id == selectedVehicleId)
+                        val statusColor = when (vehicle.status.uppercase()) {
+                            "MOVING" -> Color(0xFF10B981) // Green
+                            "IDLE" -> Color(0xFFF59E0B) // Amber
+                            "STOPPED" -> Color(0xFFEF4444) // Red
+                            else -> Color(0xFF6B7280) // Gray
+                        }
+
                         Card(
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(
@@ -410,28 +418,60 @@ fun VehicleSelectionScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LocalShipping,
-                                        contentDescription = null,
-                                        tint = Color(0xFF94A3B8),
-                                        modifier = Modifier.size(26.dp)
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = statusColor.copy(alpha = 0.2f),
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.LocalShipping,
+                                                contentDescription = null,
+                                                tint = statusColor,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
 
                                     Spacer(modifier = Modifier.width(10.dp))
 
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = vehicle.licensePlate,
+                                            text = vehicle.name,
                                             color = Color.White,
-                                            fontSize = 18.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = Color(0xFF38BDF8).copy(alpha = 0.2f)
+                                            ) {
+                                                Text(
+                                                    text = vehicle.licensePlate,
+                                                    color = Color(0xFF38BDF8),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "👤 ${vehicle.driverName}",
+                                                color = Color(0xFFCBD5E1),
+                                                fontSize = 10.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(2.dp))
                                         Text(
-                                            text = listOf(vehicle.officeName, vehicle.driverName).filter { it.isNotBlank() }.joinToString(" · "),
-                                            color = Color(0xFFCBD5E1),
-                                            fontSize = 14.sp,
+                                            text = "🏢 ${vehicle.officeName}",
+                                            color = Color(0xFF64748B),
+                                            fontSize = 9.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -442,6 +482,26 @@ fun VehicleSelectionScreen(
                                     horizontalAlignment = Alignment.End,
                                     modifier = Modifier.padding(start = 6.dp)
                                 ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = statusColor.copy(alpha = 0.2f)
+                                    ) {
+                                        Text(
+                                            text = when (vehicle.status.uppercase()) {
+                                                "MOVING" -> "🟢 วิ่งอยู่"
+                                                "IDLE" -> "🟡 จอดดับเครื่อง"
+                                                "STOPPED" -> "🔴 จอดนิ่ง"
+                                                else -> "⚪ ไม่ทราบ"
+                                            },
+                                            color = statusColor,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
                                     Button(
                                         onClick = {
                                             viewModel.selectVehicle(vehicle.id)
@@ -451,7 +511,7 @@ fun VehicleSelectionScreen(
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = if (isSelected) Color(0xFF10B981) else Color(0xFF0284C7)
                                         ),
-                                        modifier = Modifier.height(44.dp),
+                                        modifier = Modifier.height(28.dp),
                                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
                                     ) {
                                         Icon(
@@ -462,7 +522,7 @@ fun VehicleSelectionScreen(
                                         Spacer(modifier = Modifier.width(2.dp))
                                         Text(
                                             text = if (isSelected) "เลือกอยู่" else "เลือก",
-                                            fontSize = 12.sp,
+                                            fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -475,13 +535,94 @@ fun VehicleSelectionScreen(
         }
     }
 
+    // Add Vehicle Dialog
     if (showAddVehicleDialog) {
-        AddVehicleDialog(
-            onDismiss = { showAddVehicleDialog = false },
-            onAdd = { name, plate, model, driver, office, postal, provinceGroup ->
-                viewModel.addNewVehicle(name, plate, model, driver, office, postal, provinceGroup)
-                showAddVehicleDialog = false
-            }
+        AlertDialog(
+            onDismissRequest = { showAddVehicleDialog = false },
+            title = {
+                Text(
+                    text = "➕ เพิ่มรถเข้าสังกัด ${user.officeName}",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newVehicleName,
+                        onValueChange = { newVehicleName = it },
+                        label = { Text("ชื่อ/รุ่นรถ (เช่น รถตู้ส่งด่วน EMS)", fontSize = 11.sp) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = newLicensePlate,
+                        onValueChange = { newLicensePlate = it },
+                        label = { Text("ทะเบียนรถ (เช่น ผก-8899 ขก)", fontSize = 11.sp) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = newDriverName,
+                        onValueChange = { newDriverName = it },
+                        label = { Text("ชื่อคนขับประจำรถ", fontSize = 11.sp) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = "🏢 สังกัด: ${user.officeName}",
+                        color = Color(0xFF38BDF8),
+                        fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (newVehicleName.isBlank() || newLicensePlate.isBlank()) {
+                            Toast.makeText(context, "กรุณากรอกชื่อและทะเบียนรถ", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val addedName = newVehicleName
+                        viewModel.addNewVehicle(
+                            name = newVehicleName,
+                            licensePlate = newLicensePlate,
+                            modelYear = "2024",
+                            driverName = newDriverName,
+                            officeName = user.officeName,
+                            postalCode = user.postalCode,
+                            provinceGroup = user.provinceGroup
+                        )
+                        newVehicleName = ""
+                        newLicensePlate = ""
+                        showAddVehicleDialog = false
+                        Toast.makeText(context, "เพิ่มรถ $addedName บันทึกลงฐานข้อมูลแล้ว!", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
+                ) {
+                    Text("บันทึก", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddVehicleDialog = false }) {
+                    Text("ยกเลิก", color = Color.Gray, fontSize = 12.sp)
+                }
+            },
+            containerColor = Color(0xFF182232)
         )
     }
 }
+

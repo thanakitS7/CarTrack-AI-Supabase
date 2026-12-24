@@ -106,8 +106,8 @@ fun MapViewCanvas(
 
     val textMeasurer = rememberTextMeasurer()
 
-    val centerLat = vehicle?.currentLat ?: 16.4322
-    val centerLng = vehicle?.currentLng ?: 102.8236
+    val centerLat = vehicle?.currentLat ?: 13.7381
+    val centerLng = vehicle?.currentLng ?: 100.6283
     val vehicleName = vehicle?.name ?: "Vehicle"
     val licensePlate = vehicle?.licensePlate ?: "-"
     val speed = vehicle?.speedKmh ?: 0
@@ -143,8 +143,6 @@ fun MapViewCanvas(
             }
 
             var lastLoadedHtml by remember { mutableStateOf("") }
-            var pageLoads by remember { mutableStateOf(0) }
-            val drawn = remember { arrayOfNulls<Any>(2) } // เส้นทางและหน้าที่วาดไปแล้ว
 
             AndroidView(
                 factory = { context ->
@@ -154,11 +152,7 @@ fun MapViewCanvas(
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
                         setBackgroundColor(android.graphics.Color.parseColor("#0f172a"))
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                pageLoads++
-                            }
-                        }
+                        webViewClient = WebViewClient()
                         webChromeClient = WebChromeClient()
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
@@ -183,9 +177,6 @@ fun MapViewCanvas(
                     webView.evaluateJavascript(js, null)
 
                     // Update history polyline via JS without page reload
-                    if (drawn[0] === historyPoints && drawn[1] == pageLoads) return@AndroidView
-                    drawn[0] = historyPoints
-                    drawn[1] = pageLoads
                     val historyJsonArray = JSONArray()
                     for (pt in historyPoints) {
                         val arr = JSONArray()

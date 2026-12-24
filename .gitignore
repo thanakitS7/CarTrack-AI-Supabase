@@ -16,6 +16,3 @@
 local.properties
 .env
 debug.keystore
-
-# รหัสผ่านใหม่จาก scripts/migrate-users.mjs — ห้ามขึ้น Git
-new-passwords.csv

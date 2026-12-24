@@ -96,11 +96,6 @@ fun AutoGuardApp() {
     val isTripActive by viewModel.isTripActive.collectAsState()
     var showTripWarningDialog by remember { mutableStateOf(false) }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) {
-        viewModel.notices.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
-    }
-
     LaunchedEffect(isVehicleSelectedPersisted) {
         if (isVehicleSelectedPersisted && currentUser != null) {
             isVehicleSelected = true
@@ -111,10 +106,8 @@ fun AutoGuardApp() {
         LoginScreen(
             viewModel = viewModel,
             onLoginSuccess = {
-                // ถ้ายังมีทริปวิ่งอยู่ให้กลับไปหน้าเดินทางเลย
-                isVehicleSelected = viewModel.isTripActive.value
-                viewModel.setVehicleSelectedState(isVehicleSelected)
-                selectedScreen = "LIVE_MAP"
+                isVehicleSelected = false
+                viewModel.setVehicleSelectedState(false)
             }
         )
     } else if (!isVehicleSelected) {
@@ -180,16 +173,31 @@ fun AutoGuardApp() {
                             Spacer(modifier = Modifier.width(6.dp))
 
                             Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = user.name,
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(3.dp),
+                                        color = roleColor.copy(alpha = 0.25f)
+                                    ) {
+                                        Text(
+                                            text = user.role,
+                                            color = roleColor,
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = user.name,
-                                    color = Color.White,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = user.officeName,
+                                    text = "🏢 ${user.officeName}",
                                     color = Color(0xFF94A3B8),
                                     fontSize = 12.sp,
                                     maxLines = 1,
@@ -216,7 +224,7 @@ fun AutoGuardApp() {
                                     contentColor = Color(0xFF38BDF8)
                                 ),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                modifier = Modifier.height(44.dp)
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DirectionsCar,
@@ -224,7 +232,7 @@ fun AutoGuardApp() {
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("สลับรถ", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("สลับรถ", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = { 
@@ -239,7 +247,7 @@ fun AutoGuardApp() {
                                     contentColor = Color(0xFFF87171)
                                 ),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                modifier = Modifier.height(44.dp)
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.ExitToApp,
@@ -247,36 +255,73 @@ fun AutoGuardApp() {
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("ออก", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("ออก", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
             },
             bottomBar = {
-                NavigationBar(containerColor = Color(0xFF0F172A), tonalElevation = 0.dp) {
-                    val canManage = user.role.uppercase() in listOf("ADMIN", "MANAGER")
-                    val tabs = listOfNotNull(
-                        Triple("LIVE_MAP", "เดินทาง", Icons.Default.Map),
-                        Triple("PLAYBACK", "ย้อนหลัง", Icons.Default.History),
-                        Triple("ALERTS", "แจ้งเตือน", Icons.Default.NotificationsActive),
-                        if (canManage) Triple("USERS", "จัดการ", Icons.Default.People) else null
-                    )
-                    tabs.forEach { (id, label, icon) ->
-                        NavigationBarItem(
-                            selected = selectedScreen == id,
-                            onClick = { selectedScreen = id },
-                            icon = { Icon(imageVector = icon, contentDescription = null) },
-                            label = { Text(label, fontSize = 13.sp, maxLines = 1) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color(0xFF0F172A),
-                                selectedTextColor = Color(0xFF2DD4BF),
-                                indicatorColor = Color(0xFF2DD4BF),
-                                unselectedIconColor = Color(0xFFCBD5E1),
-                                unselectedTextColor = Color(0xFFCBD5E1)
-                            )
+                NavigationBar(
+                    containerColor = Color(0xFFF3EDF7),
+                    contentColor = Color(0xFF1D1B20),
+                    tonalElevation = 3.dp
+                ) {
+                    NavigationBarItem(
+                        selected = selectedScreen == "LIVE_MAP",
+                        onClick = { selectedScreen = "LIVE_MAP" },
+                        icon = { Icon(imageVector = Icons.Default.Map, contentDescription = "Live GPS") },
+                        label = { Text("แผนที่สด", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color(0xFF6750A4),
+                            indicatorColor = Color(0xFF6750A4),
+                            unselectedIconColor = Color(0xFF49454F),
+                            unselectedTextColor = Color(0xFF49454F)
                         )
-                    }
+                    )
+
+                    NavigationBarItem(
+                        selected = selectedScreen == "ALERTS",
+                        onClick = { selectedScreen = "ALERTS" },
+                        icon = { Icon(imageVector = Icons.Default.NotificationsActive, contentDescription = "Alerts") },
+                        label = { Text("เตือนความเร็ว", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color(0xFF6750A4),
+                            indicatorColor = Color(0xFF6750A4),
+                            unselectedIconColor = Color(0xFF49454F),
+                            unselectedTextColor = Color(0xFF49454F)
+                        )
+                    )
+
+                    NavigationBarItem(
+                        selected = selectedScreen == "PLAYBACK",
+                        onClick = { selectedScreen = "PLAYBACK" },
+                        icon = { Icon(imageVector = Icons.Default.History, contentDescription = "Playback") },
+                        label = { Text("ย้อนหลัง", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color(0xFF6750A4),
+                            indicatorColor = Color(0xFF6750A4),
+                            unselectedIconColor = Color(0xFF49454F),
+                            unselectedTextColor = Color(0xFF49454F)
+                        )
+                    )
+
+                    NavigationBarItem(
+                        selected = selectedScreen == "USERS",
+                        onClick = { selectedScreen = "USERS" },
+                        icon = { Icon(imageVector = Icons.Default.People, contentDescription = "Users") },
+                        label = { Text("จัดการ User", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color(0xFF6750A4),
+                            indicatorColor = Color(0xFF6750A4),
+                            unselectedIconColor = Color(0xFF49454F),
+                            unselectedTextColor = Color(0xFF49454F)
+                        )
+                    )
                 }
             }
         ) { innerPadding ->
@@ -293,8 +338,8 @@ fun AutoGuardApp() {
         if (showTripWarningDialog) {
             AlertDialog(
                 onDismissRequest = { showTripWarningDialog = false },
-                title = { Text("กำลังเดินทางอยู่", fontWeight = FontWeight.Bold) },
-                text = { Text("ยังไม่ได้จบการเดินทาง กรุณากด \"จบการเดินทาง\" ในหน้าเดินทางก่อนสลับรถหรือออกจากระบบ") },
+                title = { Text("แจ้งเตือน", fontWeight = FontWeight.Bold) },
+                text = { Text("รถกำลังวิ่งอยู่! กรุณากดปุ่ม 'ถึงที่หมาย' ในหน้าแผนที่สดเพื่อจบเส้นทางก่อนทำการออกหรือสลับรถ เพื่อให้ข้อมูลบันทึกได้อย่างสมบูรณ์") },
                 confirmButton = {
                     TextButton(onClick = { showTripWarningDialog = false }) {
                         Text("ตกลง", fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
