@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
@@ -165,14 +164,15 @@ fun MapViewCanvas(
                         settings.loadWithOverviewMode = true
                         settings.useWideViewPort = true
                         settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        settings.userAgentString = "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 GPSFleetTrackerApp/1.0"
+                        // OpenStreetMap บล็อกแอปที่ปลอมเป็นเบราว์เซอร์: ใช้ค่าจริงของเครื่องแล้วต่อท้ายด้วยชื่อแอป
+                        settings.userAgentString = settings.userAgentString + " GPSFleetTrackerApp/1.0"
                         webViewInstance = this
                     }
                 },
                 update = { webView ->
                     webViewInstance = webView
                     if (htmlContent != lastLoadedHtml) {
-                        webView.loadDataWithBaseURL("https://cartocdn.com", htmlContent, "text/html", "UTF-8", null)
+                        webView.loadDataWithBaseURL("https://thanakits7.github.io/CarTrack-AI-Supabase/", htmlContent, "text/html", "UTF-8", null)
                         lastLoadedHtml = htmlContent
                     }
 
@@ -446,34 +446,13 @@ fun MapViewCanvas(
                     }
                 }
             }
-
-            Surface(
-                shape = CircleShape,
-                color = Color(0xEE0F172A),
-                shadowElevation = 4.dp
-            ) {
-                IconButton(
-                    onClick = {
-                        panOffset = Offset.Zero
-                        zoomScale = 1.0f
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Explore,
-                        contentDescription = "North Compass",
-                        tint = Color(0xFF38BDF8),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
         }
 
         // Floating Zoom Controls & Recenter Button for ALL Map Modes
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(bottom = 135.dp, end = 16.dp),
+                .padding(bottom = 32.dp, end = 16.dp),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -578,6 +557,7 @@ private fun generateLeafletHtml(
             <style>
                 html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; background: #0f172a; }
                 .leaflet-container { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a !important; }
+                .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9); }
                 .custom-vehicle-marker { background: none !important; border: none !important; box-shadow: none !important; }
                 .leaflet-popup-content-wrapper { border-radius: 12px; padding: 6px; background: #1e293b; color: #ffffff; box-shadow: 0 4px 16px rgba(0,0,0,0.5); border: 1px solid #334155; }
                 .leaflet-popup-content { font-size: 13px; line-height: 1.4; color: #f8fafc; }
@@ -610,11 +590,11 @@ private fun generateLeafletHtml(
                 
                 var mode = "$mapMode";
                 if (mode === "LEAFLET_DARK") {
-                    // CartoDB Dark Matter with clear white/cyan road lines and street names
-                    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                    // แผนที่ OpenStreetMap กลับสีให้มืดด้วย CSS (.dark-tiles)
+                    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                         maxZoom: 19,
-                        subdomains: 'abcd',
-                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>'
+                        className: 'dark-tiles',
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     }).addTo(map);
                 } else if (mode === "LEAFLET_HYBRID") {
                     // Esri World Imagery Base
@@ -633,15 +613,11 @@ private fun generateLeafletHtml(
                         opacity: 0.95
                     }).addTo(map);
                 } else {
-                    // CartoDB Voyager Light Streets (High contrast, bright light streets, zero tile blocking)
-                    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                         maxZoom: 19,
-                        subdomains: 'abcd',
-                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>'
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     }).addTo(map);
                 }
-
-                L.control.zoom({ position: 'topright' }).addTo(map);
 
                 window.zoomInMap = function() { map.zoomIn(); };
                 window.zoomOutMap = function() { map.zoomOut(); };
