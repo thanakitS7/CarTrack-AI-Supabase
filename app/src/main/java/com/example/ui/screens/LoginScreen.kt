@@ -73,7 +73,7 @@ fun LoginScreen(
     onLoginSuccess: (UserEntity) -> Unit
 ) {
     val context = LocalContext.current
-    val allUsers by viewModel.allUsers.collectAsState()
+    var isSubmitting by remember { mutableStateOf(false) }
 
     var activeTab by remember { mutableStateOf("LOGIN") } // "LOGIN", "REGISTER", "QUICK"
 
@@ -89,20 +89,11 @@ fun LoginScreen(
     var regPhone by remember { mutableStateOf("") }
     var regPassword by remember { mutableStateOf("") }
     var regPasswordVisible by remember { mutableStateOf(false) }
-    val regRole = "DRIVER" // Locked to DRIVER only for public self-registration
     var regOffice by remember { mutableStateOf("ปณ.เมืองขอนแก่น") }
     var regPostalCode by remember { mutableStateOf("") }
     var regProvinceGroup by remember { mutableStateOf("ขอนแก่น (ขก)") }
 
     var provinceDropdownExpanded by remember { mutableStateOf(false) }
-
-    val roles = listOf(
-        "DRIVER" to "👤 DRIVER (พนักงานขับรถ)",
-        "MANAGER" to "👑 MANAGER (ผู้จัดการควบคุมกลุ่มจังหวัด)",
-        "ADMIN" to "🛡️ ADMIN (ผู้ดูแลระบบทั้งหมด)",
-        "DISPATCHER" to "🚚 DISPATCHER (ผู้จัดเส้นทาง)",
-        "STAFF" to "💼 STAFF (เจ้าหน้าที่ทั่วไป)"
-    )
 
     val provinceList = listOf(
         "ขอนแก่น (ขก)",
@@ -114,9 +105,26 @@ fun LoginScreen(
         "มหาสารคาม (มค)",
         "กาฬสินธุ์ (กส)",
         "บึงกาฬ (บก)",
-        "หนองบัวลำภู (นภ)",
-        "ทุกกลุ่มจังหวัด"
+        "หนองบัวลำภู (นภ)"
     )
+
+    fun submitLogin() {
+        if (isSubmitting) return
+        if (loginInput.isBlank() || loginPassword.isEmpty()) {
+            Toast.makeText(context, "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isSubmitting = true
+        viewModel.signIn(loginInput, loginPassword) { result ->
+            isSubmitting = false
+            result.onSuccess { user ->
+                onLoginSuccess(user)
+                Toast.makeText(context, "เข้าสู่ระบบสำเร็จ! ยินดีต้อนรับ ${user.name}", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "❌ ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -232,7 +240,7 @@ fun LoginScreen(
                         OutlinedTextField(
                             value = loginInput,
                             onValueChange = { loginInput = it },
-                            label = { Text("ชื่อผู้ใช้ (Username) หรือ รหัสผู้ใช้ (ID)") },
+                            label = { Text("ชื่อผู้ใช้ (Username)") },
                             leadingIcon = {
                                 Icon(Icons.Default.Person, contentDescription = null, tint = Color(0xFF94A3B8))
                             },
@@ -263,36 +271,7 @@ fun LoginScreen(
                             },
                             visualTransformation = if (loginPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                val input = loginInput.trim()
-                                if (input.isBlank()) {
-                                    Toast.makeText(context, "กรุณากรอกชื่อผู้ใช้ (Username) หรือ รหัสอ้างอิง (ID)", Toast.LENGTH_SHORT).show()
-                                    return@KeyboardActions
-                                }
-                                val matchedUser = allUsers.find { u ->
-                                    (u.username.isNotBlank() && u.username.equals(input, ignoreCase = true)) ||
-                                    (u.id.equals(input, ignoreCase = true)) ||
-                                    (u.id.replace("USR-", "U").equals(input, ignoreCase = true)) ||
-                                    (u.phone.isNotBlank() && u.phone == input) ||
-                                    (u.name.contains(input, ignoreCase = true))
-                                }
-                                if (matchedUser != null) {
-                                    val isPassValid = matchedUser.password.isBlank() ||
-                                            matchedUser.password == loginPassword.trim() ||
-                                            (matchedUser.password == "1234" && (loginPassword.trim() == "1234" || loginPassword.trim() == "123456")) ||
-                                            (matchedUser.password == "123456" && (loginPassword.trim() == "1234" || loginPassword.trim() == "123456"))
-                                    
-                                    if (!isPassValid) {
-                                        Toast.makeText(context, "❌ รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบรหัสผ่านอีกครั้ง", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        viewModel.loginUser(matchedUser)
-                                        onLoginSuccess(matchedUser)
-                                        Toast.makeText(context, "เข้าสู่ระบบสำเร็จ! ยินดีต้อนรับ ${matchedUser.name}", Toast.LENGTH_SHORT).show()
-                                    }
-                                } else {
-                                    Toast.makeText(context, "❌ ไม่พบผู้ใช้งาน '$input' กรุณาตรวจสอบ Username หรือรหัสผู้ใช้", Toast.LENGTH_LONG).show()
-                                }
-                            }),
+                            keyboardActions = KeyboardActions(onDone = { submitLogin() }),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
@@ -301,53 +280,16 @@ fun LoginScreen(
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text(
-                            text = "💡 ตัวอย่างบัญชี: thanakit, arm.th, U001, U002, admin (รหัสผ่าน: 123456)",
-                            color = Color(0xFF38BDF8),
-                            fontSize = 11.sp
-                        )
-
                         Button(
-                            onClick = {
-                                val input = loginInput.trim()
-                                if (input.isBlank()) {
-                                    Toast.makeText(context, "กรุณากรอกชื่อผู้ใช้ (Username) หรือ รหัสอ้างอิง (ID)", Toast.LENGTH_SHORT).show()
-                                    return@Button
-                                }
-
-                                // Match user by username, id, phone, name, or U00x alias
-                                val matchedUser = allUsers.find { u ->
-                                    (u.username.isNotBlank() && u.username.equals(input, ignoreCase = true)) ||
-                                    (u.id.equals(input, ignoreCase = true)) ||
-                                    (u.id.replace("USR-", "U").equals(input, ignoreCase = true)) ||
-                                    (u.phone.isNotBlank() && u.phone == input) ||
-                                    (u.name.contains(input, ignoreCase = true))
-                                }
-
-                                if (matchedUser != null) {
-                                    val isPassValid = matchedUser.password.isBlank() ||
-                                            matchedUser.password == loginPassword.trim() ||
-                                            (matchedUser.password == "1234" && (loginPassword.trim() == "1234" || loginPassword.trim() == "123456")) ||
-                                            (matchedUser.password == "123456" && (loginPassword.trim() == "1234" || loginPassword.trim() == "123456"))
-
-                                    if (!isPassValid) {
-                                        Toast.makeText(context, "❌ รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบรหัสผ่านอีกครั้ง", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        viewModel.loginUser(matchedUser)
-                                        onLoginSuccess(matchedUser)
-                                        Toast.makeText(context, "เข้าสู่ระบบสำเร็จ! ยินดีต้อนรับ ${matchedUser.name}", Toast.LENGTH_SHORT).show()
-                                    }
-                                } else {
-                                    Toast.makeText(context, "❌ ไม่พบผู้ใช้งาน '$input' กรุณาตรวจสอบ Username หรือรหัสผู้ใช้", Toast.LENGTH_LONG).show()
-                                }
-                            },
+                            onClick = { submitLogin() },
+                            enabled = !isSubmitting,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(56.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9))
                         ) {
-                            Text("เข้าสู่ระบบ (Login)", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (isSubmitting) "กำลังเข้าสู่ระบบ..." else "เข้าสู่ระบบ (Login)", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -491,7 +433,7 @@ fun LoginScreen(
                                     Text(
                                         text = "สิทธิ์อื่นๆ (ADMIN, MANAGER ฯลฯ) จะถูกเพิ่มโดย Admin ใน Dashboard เท่านั้น",
                                         color = Color(0xFF94A3B8),
-                                        fontSize = 10.sp
+                                        fontSize = 12.sp
                                     )
                                 }
                             }
@@ -583,8 +525,8 @@ fun LoginScreen(
                                     Toast.makeText(context, "กรุณากรอกเบอร์โทรศัพท์", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
-                                if (regPassword.isBlank()) {
-                                    Toast.makeText(context, "กรุณากำหนดรหัสผ่าน", Toast.LENGTH_SHORT).show()
+                                if (regPassword.length < 8) {
+                                    Toast.makeText(context, "รหัสผ่านต้องยาวอย่างน้อย 8 ตัว", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
                                 if (regOffice.isBlank()) {
@@ -597,42 +539,35 @@ fun LoginScreen(
                                 }
 
                                 val fullName = "${regFirstName.trim()} ${regLastName.trim()}".trim()
-                                val newUserId = "USR-${System.currentTimeMillis() % 10000}"
-                                val newUser = UserEntity(
-                                    id = newUserId,
-                                    name = fullName,
+                                isSubmitting = true
+                                viewModel.register(
                                     username = regUsername.trim(),
-                                    role = regRole, // "DRIVER"
+                                    password = regPassword,
+                                    name = fullName,
                                     phone = regPhone.trim(),
-                                    password = regPassword.trim(),
                                     officeName = regOffice.trim(),
                                     postalCode = regPostalCode.trim(),
-                                    provinceGroup = regProvinceGroup,
-                                    status = "ACTIVE"
-                                )
-
-                                viewModel.loginUser(newUser)
-                                viewModel.addUserToSupabase(
-                                    id = newUser.id,
-                                    name = newUser.name,
-                                    username = newUser.username,
-                                    role = newUser.role,
-                                    phone = newUser.phone,
-                                    password = newUser.password,
-                                    officeName = newUser.officeName,
-                                    postalCode = newUser.postalCode,
-                                    provinceGroup = newUser.provinceGroup
-                                )
-                                onLoginSuccess(newUser)
-                                Toast.makeText(context, "สมัครสมาชิกสำเร็จ! ยินดีต้อนรับ ${newUser.name}", Toast.LENGTH_SHORT).show()
+                                    provinceGroup = regProvinceGroup
+                                ) { result ->
+                                    isSubmitting = false
+                                    result.onSuccess {
+                                        regPassword = ""
+                                        loginInput = regUsername.trim()
+                                        activeTab = "LOGIN"
+                                        Toast.makeText(context, "ส่งคำขอสมัครแล้ว เข้าใช้งานได้เมื่อแอดมินอนุมัติ", Toast.LENGTH_LONG).show()
+                                    }.onFailure {
+                                        Toast.makeText(context, "❌ ${it.message}", Toast.LENGTH_LONG).show()
+                                    }
+                                }
                             },
+                            enabled = !isSubmitting,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp),
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
                         ) {
-                            Text("สมัครสมาชิก & เข้าสู่ระบบ", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text("ส่งคำขอสมัครสมาชิก", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

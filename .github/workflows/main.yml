@@ -65,8 +65,19 @@ jobs:
         }
         EOF
 
-    - name: Generate Debug Keystore
-      run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+    # ใช้กุญแจถาวรจาก Secret เพื่อให้ APK รุ่นใหม่ติดตั้งทับรุ่นเก่าได้ (สร้างด้วย scripts/make-signing-key.ps1)
+    - name: Prepare signing key
+      env:
+        KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+      run: |
+        if [ -n "$KEYSTORE_B64" ]; then
+          echo "$KEYSTORE_B64" | base64 -d > debug.keystore
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null
+          echo "ใช้กุญแจถาวร"
+        else
+          echo "::warning::ยังไม่ได้ตั้ง Secret DEBUG_KEYSTORE_B64: APK นี้ต้องถอนแอปเดิมก่อนติดตั้ง"
+          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+        fi
 
     - name: Build Debug APK
       run: gradle assembleDebug --no-daemon

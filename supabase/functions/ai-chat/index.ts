@@ -1,10 +1,10 @@
 // Edge Function: ai-chat
 // รับคำถามภาษาพูดเกี่ยวกับรถ/คนขับ/สถานะ แล้วตอบเป็นภาษาไทยธรรมชาติ โดยอิงข้อมูลจริงจาก Supabase
 // เรียกจากเว็บ: POST { question: "รถทะเบียน กข-1234 อยู่ไหน" }
-// ความปลอดภัย: ต้องแนบ header "apikey" ให้ตรงกับ anon key ของโปรเจกต์ (เหมือนการเรียก REST ปกติ)
+// ความปลอดภัย: ต้องล็อกอิน และ AI เห็นเฉพาะข้อมูลที่ผู้ถามมีสิทธิ์เห็น (ดึงข้อมูลผ่าน RLS)
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, handlePreflight } from "../_shared/cors.ts";
+import { getCaller, userClient } from "../_shared/auth.ts";
 import { askGemini } from "../_shared/gemini.ts";
 
 Deno.serve(async (req: Request) => {
@@ -12,10 +12,8 @@ Deno.serve(async (req: Request) => {
   if (preflight) return preflight;
 
   try {
-    // ตรวจสอบว่าเรียกมาจากฝั่งที่มี anon key ที่ถูกต้อง (กันคนอื่นยิงตรงมาป่วน Gemini quota)
-    const callerKey = req.headers.get("apikey") ?? "";
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-    if (!callerKey || callerKey !== anonKey) {
+    const caller = await getCaller(req);
+    if (!caller) {
       return new Response(JSON.stringify({ error: "unauthorized" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -23,17 +21,14 @@ Deno.serve(async (req: Request) => {
     }
 
     const { question } = await req.json();
-    if (!question || typeof question !== "string") {
+    if (!question || typeof question !== "string" || question.length > 1000) {
       return new Response(JSON.stringify({ error: "กรุณาระบุคำถาม (question)" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    const supabase = userClient(caller.token);
 
     // ดึงข้อมูลสดของรถทั้งหมด + ตำแหน่งล่าสุด + alert ที่ยังไม่อ่าน เพื่อให้ Gemini ใช้ตอบ
     const [{ data: vehicles }, { data: recentLocations }, { data: unreadAlerts }] = await Promise.all([

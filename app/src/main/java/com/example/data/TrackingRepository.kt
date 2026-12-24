@@ -16,37 +16,15 @@ class TrackingRepository(private val dao: AppDao) {
     val allAlerts: Flow<List<AlertEntity>> = dao.getAllAlerts()
     val allUsers: Flow<List<UserEntity>> = dao.getAllUsers()
 
-    suspend fun initializeSampleDataIfNeeded() = withContext(Dispatchers.IO) {
-        val existing = dao.getAllVehicles().firstOrNull()
-        if (existing.isNullOrEmpty() || existing.none { it.officeName.contains("ขอนแก่น") }) {
-            dao.insertVehicles(SampleData.INITIAL_VEHICLES)
-            dao.insertRoutes(SampleData.INITIAL_ROUTES)
-            dao.insertAlerts(SampleData.INITIAL_ALERTS)
-
-            // Seed initial history points for V001
-            val historyPoints = SampleData.MOTORWAY_WAYPOINTS.take(4).mapIndexed { idx, point ->
-                LocationHistoryEntity(
-                    vehicleId = "V001",
-                    latitude = point.lat,
-                    longitude = point.lng,
-                    speedKmh = 75 + (idx * 3),
-                    heading = 105f,
-                    timestamp = System.currentTimeMillis() - ((4 - idx) * 1000 * 60 * 10),
-                    isDeviationPoint = false
-                )
-            }
-            dao.insertLocationPoints(historyPoints)
-        }
-
-        val existingUsers = dao.getAllUsers().firstOrNull()
-        if (existingUsers.isNullOrEmpty()) {
-            dao.insertUsers(SampleData.INITIAL_USERS)
-        }
+    /** ลบประวัติเก่าในเครื่อง (ข้อมูลเต็มอยู่บน Supabase) */
+    suspend fun pruneOldData() = withContext(Dispatchers.IO) {
+        val day = 24 * 60 * 60 * 1000L
+        dao.pruneLocationHistory(System.currentTimeMillis() - 7 * day)
+        dao.pruneAlerts(System.currentTimeMillis() - 30 * day)
     }
 
-    suspend fun resetDatabaseWithKhonKaenData() = withContext(Dispatchers.IO) {
-        dao.insertVehicles(SampleData.INITIAL_VEHICLES)
-        dao.insertUsers(SampleData.INITIAL_USERS)
+    suspend fun replaceVehicles(vehicles: List<VehicleEntity>) = withContext(Dispatchers.IO) {
+        dao.replaceVehicles(vehicles)
     }
 
     fun getVehicleFlow(vehicleId: String): Flow<VehicleEntity?> {
@@ -58,7 +36,7 @@ class TrackingRepository(private val dao: AppDao) {
     }
 
     fun getLocationHistory(vehicleId: String): Flow<List<LocationHistoryEntity>> {
-        return dao.getLocationHistory(vehicleId)
+        return dao.getLocationHistory(vehicleId, System.currentTimeMillis() - 24 * 60 * 60 * 1000L)
     }
 
     suspend fun updateVehiclePosition(
@@ -203,7 +181,8 @@ class TrackingRepository(private val dao: AppDao) {
         dao.insertUser(user)
     }
 
-    suspend fun insertUsers(users: List<UserEntity>) = withContext(Dispatchers.IO) {
+    suspend fun replaceUsers(users: List<UserEntity>) = withContext(Dispatchers.IO) {
+        dao.deleteAllUsers()
         dao.insertUsers(users)
     }
 

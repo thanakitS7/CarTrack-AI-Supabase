@@ -75,9 +75,7 @@ create table if not exists public.ai_daily_reports (
 create index if not exists idx_ai_reports_period on public.ai_daily_reports (report_type, period_start desc);
 
 alter table public.ai_daily_reports enable row level security;
-drop policy if exists "Allow public read/write ai_daily_reports" on public.ai_daily_reports;
-create policy "Allow public read/write ai_daily_reports" on public.ai_daily_reports
-  for all using (true) with check (true);
+-- สิทธิ์ของตารางนี้กำหนดใน 003_lockdown_rls.sql (เดิมเปิดสาธารณะ — ห้ามใส่กลับ)
 
 do $$
 begin
@@ -112,9 +110,7 @@ create table if not exists public.routes_geofences (
 create index if not exists idx_routes_vehicle on public.routes_geofences (vehicle_id, is_active);
 
 alter table public.routes_geofences enable row level security;
-drop policy if exists "Allow public read/write routes_geofences" on public.routes_geofences;
-create policy "Allow public read/write routes_geofences" on public.routes_geofences
-  for all using (true) with check (true);
+-- สิทธิ์ของตารางนี้กำหนดใน 003_lockdown_rls.sql (เดิมเปิดสาธารณะ — ห้ามใส่กลับ)
 
 -- ---------------------------------------------------------------------
 -- 5) (ไม่บังคับ) ตั้งเวลาอัตโนมัติด้วย pg_cron + pg_net ให้เรียก Edge Function

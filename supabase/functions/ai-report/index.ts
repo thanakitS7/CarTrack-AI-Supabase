@@ -2,11 +2,11 @@
 // สรุปรายงานประจำวัน/สัปดาห์ด้วย Gemini โดยอิงตัวเลขจริงที่คำนวณจาก Supabase (ไม่ใช่ Gemini เดาเลข)
 // เรียกได้ 2 ทาง:
 //   1) อัตโนมัติจาก pg_cron (ดู supabase/migrations/001_realtime_and_ai.sql) -> แนบ header x-cron-secret
-//   2) กดปุ่ม "สร้างสรุปตอนนี้" จากหน้าเว็บ -> แนบ header apikey (anon key) แทน
+//   2) กดปุ่ม "สร้างสรุปตอนนี้" จากหน้าเว็บ -> แนบ access token ของ ADMIN/DISPATCHER
 // Body: { "report_type": "DAILY" | "WEEKLY" }
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, handlePreflight } from "../_shared/cors.ts";
+import { getCaller, isCron, serviceClient } from "../_shared/auth.ts";
 import { askGemini } from "../_shared/gemini.ts";
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -24,14 +24,9 @@ Deno.serve(async (req: Request) => {
   if (preflight) return preflight;
 
   try {
-    const cronSecretHeader = req.headers.get("x-cron-secret");
-    const apikeyHeader = req.headers.get("apikey");
-    const cronSecret = Deno.env.get("CRON_SECRET");
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-
-    const isCronAuthorized = !!cronSecret && cronSecretHeader === cronSecret;
-    const isWebAuthorized = !!anonKey && apikeyHeader === anonKey;
-    if (!isCronAuthorized && !isWebAuthorized) {
+    // เรียกได้จาก pg_cron (x-cron-secret) หรือผู้ใช้ที่เห็นข้อมูลทุกจังหวัดอยู่แล้ว
+    const caller = isCron(req) ? null : await getCaller(req);
+    if (!isCron(req) && !["ADMIN", "DISPATCHER"].includes(caller?.profile.role)) {
       return new Response(JSON.stringify({ error: "unauthorized" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -50,10 +45,7 @@ Deno.serve(async (req: Request) => {
       periodStart.setUTCDate(periodStart.getUTCDate() - 7);
     }
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    const supabase = serviceClient();
 
     const [{ data: locRows }, { data: usageRows }, { data: alertRows }, { data: vehicles }] = await Promise.all([
       supabase

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -28,6 +29,16 @@ interface AppDao {
 
     @Query("DELETE FROM vehicles WHERE id = :vehicleId")
     suspend fun deleteVehicle(vehicleId: String)
+
+    @Query("DELETE FROM vehicles")
+    suspend fun deleteAllVehicles()
+
+    // แทนที่ทั้งชุดในครั้งเดียว หน้าจอจึงวาดใหม่ครั้งเดียว
+    @Transaction
+    suspend fun replaceVehicles(vehicles: List<VehicleEntity>) {
+        deleteAllVehicles()
+        insertVehicles(vehicles)
+    }
 
     // Route / Geofences
     @Query("SELECT * FROM routes_geofences WHERE vehicleId = :vehicleId")
@@ -68,8 +79,8 @@ interface AppDao {
     suspend fun clearAlerts()
 
     // Location History
-    @Query("SELECT * FROM location_history WHERE vehicleId = :vehicleId ORDER BY timestamp ASC")
-    fun getLocationHistory(vehicleId: String): Flow<List<LocationHistoryEntity>>
+    @Query("SELECT * FROM location_history WHERE vehicleId = :vehicleId AND timestamp >= :since ORDER BY timestamp ASC")
+    fun getLocationHistory(vehicleId: String, since: Long): Flow<List<LocationHistoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLocationPoint(point: LocationHistoryEntity)
@@ -79,6 +90,12 @@ interface AppDao {
 
     @Query("DELETE FROM location_history WHERE vehicleId = :vehicleId")
     suspend fun clearLocationHistory(vehicleId: String)
+
+    @Query("DELETE FROM location_history WHERE timestamp < :before")
+    suspend fun pruneLocationHistory(before: Long)
+
+    @Query("DELETE FROM security_alerts WHERE timestamp < :before")
+    suspend fun pruneAlerts(before: Long)
 
     // Users
     @Query("SELECT * FROM users")
@@ -92,6 +109,9 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUsers(users: List<UserEntity>)
+
+    @Query("DELETE FROM users")
+    suspend fun deleteAllUsers()
 
     @Query("DELETE FROM users WHERE id = :userId")
     suspend fun deleteUser(userId: String)

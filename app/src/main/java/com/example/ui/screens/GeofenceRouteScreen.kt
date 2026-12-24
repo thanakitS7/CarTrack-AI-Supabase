@@ -188,7 +188,7 @@ fun RouteCardItem(route: RouteGeofenceEntity) {
                         Text(
                             text = if (route.type == "CIRCLE_ZONE") "ขอบเขตทรงกลม Geofence Zone" else "แนวระเบียงเส้นทาง Corridor",
                             color = CyberCyanPrimary,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -211,7 +211,7 @@ fun RouteCardItem(route: RouteGeofenceEntity) {
                         Text(
                             text = "เปิดใช้งาน",
                             color = EmeraldSafe,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -252,7 +252,7 @@ fun RouteCardItem(route: RouteGeofenceEntity) {
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text(text = "ระยะเบี่ยงเบนที่ยอมรับ", color = Color.Gray, fontSize = 10.sp)
+                        Text(text = "ระยะเบี่ยงเบนที่ยอมรับ", color = Color.Gray, fontSize = 12.sp)
                         Text(
                             text = "${route.toleranceMeters} เมตร",
                             color = Color.White,
@@ -268,7 +268,7 @@ fun RouteCardItem(route: RouteGeofenceEntity) {
                     modifier = Modifier.weight(1f)
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text(text = "จำกัดความเร็วสูงสุด", color = Color.Gray, fontSize = 10.sp)
+                        Text(text = "จำกัดความเร็วสูงสุด", color = Color.Gray, fontSize = 12.sp)
                         Text(
                             text = "${route.maxAllowedSpeed} กม./ชม.",
                             color = Color.White,

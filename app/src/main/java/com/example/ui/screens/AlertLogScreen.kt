@@ -110,7 +110,7 @@ fun AlertLogScreen(
                 Text(
                     text = if (unackCount > 0) "$unackCount รายการใหม่" else "ปกติ",
                     color = if (unackCount > 0) CrimsonAlert else EmeraldSafe,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
@@ -154,7 +154,7 @@ fun AlertLogScreen(
                         Text(
                             text = "ตามกฎหมายกำหนด (ตรวจจับและแจ้งเตือนอัตโนมัติ)",
                             color = Color.LightGray,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -187,7 +187,7 @@ fun AlertLogScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text(text = "ความเร็วสูงสุดที่เคยขับ", color = Color.Gray, fontSize = 10.sp)
+                    Text(text = "ความเร็วสูงสุดที่เคยขับ", color = Color.Gray, fontSize = 12.sp)
                     Text(
                         text = "$maxSpeedRecord กม./ชม.",
                         color = if (maxSpeedRecord > speedLimitKmh) CrimsonAlert else Color(0xFF1D1B20),
@@ -203,7 +203,7 @@ fun AlertLogScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text(text = "จำนวนครั้งที่ขับเร็วเกิน", color = Color.Gray, fontSize = 10.sp)
+                    Text(text = "จำนวนครั้งที่ขับเร็วเกิน", color = Color.Gray, fontSize = 12.sp)
                     Text(
                         text = "${speedAlerts.size} ครั้ง",
                         color = CrimsonAlert,
@@ -219,7 +219,7 @@ fun AlertLogScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text(text = "สถานะปัจจุบัน", color = Color.Gray, fontSize = 10.sp)
+                    Text(text = "สถานะปัจจุบัน", color = Color.Gray, fontSize = 12.sp)
                     Text(
                         text = if (isOverspeeding) "⚠️ ขับเกิน!" else "🟢 ปลอดภัย",
                         color = if (isOverspeeding) CrimsonAlert else EmeraldSafe,
@@ -327,7 +327,7 @@ fun OverspeedAlertCardItem(
                         Text(
                             text = "${alert.vehicleName} (${alert.licensePlate})",
                             color = Color(0xFF6750A4),
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -336,7 +336,7 @@ fun OverspeedAlertCardItem(
                 Text(
                     text = formattedTime,
                     color = Color(0xFF49454F),
-                    fontSize = 10.sp
+                    fontSize = 12.sp
                 )
             }
 
@@ -363,7 +363,7 @@ fun OverspeedAlertCardItem(
                     Text(
                         text = "ขีดจำกัดความเร็ว: $speedLimitKmh กม./ชม.",
                         color = CrimsonAlert,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
@@ -381,7 +381,7 @@ fun OverspeedAlertCardItem(
                         Text(
                             text = "รับทราบแล้ว",
                             color = EmeraldSafe,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -397,7 +397,7 @@ fun OverspeedAlertCardItem(
                     ) {
                         Icon(imageVector = Icons.Default.Check, contentDescription = "Ack", modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "ยืนยันรับทราบ", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(text = "ยืนยันรับทราบ", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

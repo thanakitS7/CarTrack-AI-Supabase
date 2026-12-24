@@ -18,10 +18,10 @@ data class VehicleEntity(
     val batteryVoltage: Double,
     val activeRouteId: String?,
     val isEngineLocked: Boolean = false,
-    val driverName: String = "สมชาย ใจดี (คนขับ)",
-    val officeName: String = "ปณ.เมืองขอนแก่น",
-    val postalCode: String = "40000",
-    val provinceGroup: String = "ขอนแก่น",
+    val driverName: String = "",
+    val officeName: String = "",
+    val postalCode: String = "",
+    val provinceGroup: String = "",
     val lastUpdateMillis: Long = System.currentTimeMillis()
 )
 
